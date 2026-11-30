@@ -99,3 +99,10 @@ constructor and does its own queries (e.g. PTR resolves the A record itself).
 4. **Never run `git commit` or `git push`.** The owner reviews, stages and commits
    every change themselves. Keep each step small enough to be one commit.
 5. Write idiomatic Go and table-driven tests. Match the surrounding code.
+
+## Later (agreed, after the basic tool works)
+
+- Traceroute both the bare domain and www
+- Compare nameserver addresses with the website's (same subnet or not)
+- TLS version, certificate issuer and expiry
+- Cookie flags (Secure, HttpOnly, SameSite)
