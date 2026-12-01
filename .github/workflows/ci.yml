@@ -31,3 +31,22 @@ jobs:
 
       - name: Test
         run: go test -race ./...
+
+  # Builds the release binaries without publishing anything, so a broken
+  # .goreleaser.yaml shows up here before a v* tag is pushed.
+  release-check:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - uses: goreleaser/goreleaser-action@v7
+        with:
+          version: "~> v2"
+          args: release --snapshot --clean
