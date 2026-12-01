@@ -12,6 +12,7 @@ import (
 // Info is the fixed text for one check.
 type Info struct {
 	Title string
+	Short string // label in the compact view's left column
 	About string
 }
 
@@ -19,38 +20,47 @@ type Info struct {
 var checks = map[string]Info{
 	"ns": {
 		Title: "Nameservers (NS)",
+		Short: "NAMESERVERS",
 		About: "The servers that hold the domain's official DNS records. Every lookup of the domain is answered by one of them, so if they all stop responding, the domain stops working. Running them on separate networks, or with separate organisations, means one outage can't take them all down.",
 	},
 	"addr": {
 		Title: "Addresses (A / AAAA)",
+		Short: "ADDRESSES",
 		About: "A records give the IPv4 address a name points to, and AAAA records give the IPv6 address. This is where the domain actually lives: the address a browser connects to.",
 	},
 	"cname": {
 		Title: "Aliases (CNAME)",
+		Short: "CNAME",
 		About: "A CNAME makes one name an alias for another, so lookups of it continue at the target name instead. Comparing the bare domain with www shows whether they're served the same way, or whether one goes through a CDN or other provider.",
 	},
 	"dnssec": {
 		Title: "DNSSEC (DS)",
+		Short: "DNSSEC",
 		About: "DNSSEC adds digital signatures to DNS records, so a resolver can check an answer really came from the domain's owner and wasn't forged. A DS record, published in the parent zone, links the domain's signing key into a chain of trust that runs up to the DNS root.",
 	},
 	"reverse": {
 		Title: "Reverse DNS (PTR)",
+		Short: "REVERSE DNS",
 		About: "Normal DNS maps a name to an address; reverse DNS goes the other way, finding the name for an address. The owner of the IP address block controls the answer, so it hints at who runs the server. Looking the name up again checks whether the two directions agree.",
 	},
 	"http": {
 		Title: "Web server (HTTP)",
+		Short: "HTTP",
 		About: "Asks the web server for just the headers of the home page, following any redirects. The headers show where visitors end up, what sits in front of the server (a CDN or load balancer), and which browser security protections the site turns on.",
 	},
 	"ipwhois": {
 		Title: "Address owner (IP WHOIS)",
+		Short: "IP OWNER",
 		About: "Regional registries (ARIN, RIPE NCC, APNIC and others) record who each block of IP addresses is assigned to. Asking IANA first and following its referrals finds the registry responsible, which says who holds the block containing the domain's address and which network routes it.",
 	},
 	"domainwhois": {
 		Title: "Registration (domain WHOIS)",
+		Short: "REGISTRATION",
 		About: "The domain's registration record: which registrar it was registered through, when it was created and when it's due for renewal, which locks protect it from being changed or transferred, and whether the owner's contact details are public. This is about the name itself, not the network the site runs on.",
 	},
 	"traceroute": {
 		Title: "Route (traceroute)",
+		Short: "ROUTE",
 		About: "Shows the path packets take from this machine to the server, one router at a time. Each probe is sent with a hop limit (TTL) one higher than the last; the router where it runs out sends back an ICMP \"time exceeded\" message, revealing itself. Router names often show which network they belong to.",
 	},
 }
@@ -61,7 +71,7 @@ func For(id string) Info {
 	if info, ok := checks[id]; ok {
 		return info
 	}
-	return Info{Title: id}
+	return Info{Title: id, Short: strings.ToUpper(id)}
 }
 
 // Shared
@@ -360,3 +370,129 @@ const TraceHopLimit = "The trace stopped at the hop limit before reaching the se
 const TraceStopped = "The trace hit its time limit, so only the hops found so far are shown."
 
 const TraceRouterNames = "Router names along the route are public, and often describe a router's location and role (such as a city or \"core\"). That helps an attacker map the networks in front of a site."
+
+// Summary
+
+const SummaryTitle = "Summary"
+
+// SummaryDNS describes who runs DNS and whether it's signed. signed is nil
+// when the DNSSEC check didn't run.
+func SummaryDNS(operators []string, signed *bool) string {
+	who := fmt.Sprintf("DNS is run by %s", joinAnd(operators))
+	if len(operators) > 1 {
+		who += fmt.Sprintf(" (%d separate organisations)", len(operators))
+	}
+	switch {
+	case signed == nil:
+		return who + "."
+	case *signed:
+		return who + ", and is signed with DNSSEC."
+	default:
+		return who + ", and isn't signed with DNSSEC."
+	}
+}
+
+// SummaryOwnNetwork is used when the bare domain is on the organisation's
+// own network.
+func SummaryOwnNetwork(domain, holder, block string) string {
+	return fmt.Sprintf("%s is served from %s's own network (%s).", domain, holder, block)
+}
+
+// SummaryHostedBy is used when the bare domain's address belongs to someone
+// else, usually a cloud or hosting company.
+func SummaryHostedBy(domain, holder string) string {
+	return fmt.Sprintf("%s's address belongs to %s, so it's most likely hosted with them.", domain, holder)
+}
+
+// SummaryWWWCDN is used when www goes through a CDN.
+func SummaryWWWCDN(www, provider string) string {
+	return fmt.Sprintf("%s goes through %s's CDN.", www, provider)
+}
+
+// SummaryWWWAlias is used when www is an alias for the bare domain.
+func SummaryWWWAlias(www, bare string) string {
+	return fmt.Sprintf("%s is an alias for %s, so they're served the same way.", www, bare)
+}
+
+// SummaryWWWSame is used when both names point at the same addresses.
+func SummaryWWWSame(www, bare string) string {
+	return fmt.Sprintf("%s and %s point at the same addresses.", www, bare)
+}
+
+// SummaryOriginExposed is used when the bare domain bypasses the CDN that www
+// uses.
+func SummaryOriginExposed(bare, www, provider string) string {
+	return fmt.Sprintf("%s points straight at its server, while %s goes through %s. The bare domain's address is publicly visible, which may let someone reach that server directly without passing through %s's caching and filtering.", bare, www, provider, provider)
+}
+
+// SummaryHTTPS describes where visitors end up. hstsDays is 0 without HSTS.
+func SummaryHTTPS(final string, hstsDays int) string {
+	if hstsDays > 0 {
+		return fmt.Sprintf("Visitors end up at %s, which tells browsers to stick to HTTPS for %d days (HSTS).", final, hstsDays)
+	}
+	return fmt.Sprintf("Visitors end up at %s, which doesn't send HSTS.", final)
+}
+
+// SummaryRegistration describes the registration in one sentence.
+func SummaryRegistration(registrar, expires string, locked bool, contacts string) string {
+	var parts []string
+	if registrar != "" {
+		parts = append(parts, "registered through "+registrar)
+	}
+	if expires != "" {
+		parts = append(parts, "due for renewal on "+expires)
+	}
+	if locked {
+		parts = append(parts, "locked against transfer")
+	}
+	switch contacts {
+	case "public":
+		parts = append(parts, "with named contacts public")
+	case "organisation only":
+		parts = append(parts, "with only organisation contact details public")
+	case "redacted":
+		parts = append(parts, "with contact details redacted")
+	default:
+		parts = append(parts, "with contact details not published")
+	}
+	return "The domain is " + joinAnd(parts) + "."
+}
+
+// SummaryVisible lists what anyone can find out, for reconnaissance.
+func SummaryVisible(items []string) string {
+	return fmt.Sprintf("Visible to anyone who looks: %s.", joinAnd(items))
+}
+
+// VisibleBanners names the Server header values seen.
+func VisibleBanners(values []string) string {
+	quoted := make([]string, len(values))
+	for i, v := range values {
+		quoted[i] = fmt.Sprintf("%q", v)
+	}
+	if len(values) == 1 {
+		return "the Server header " + quoted[0]
+	}
+	return "the Server headers " + joinAnd(quoted)
+}
+
+const VisibleContacts = "named contacts in the domain registration"
+
+const VisibleOrgContacts = "contact email addresses in the domain registration"
+
+const VisibleRouterNames = "router names along the route"
+
+// SummaryNotChecked lists checks that didn't produce a result.
+func SummaryNotChecked(checks []string) string {
+	return fmt.Sprintf("Not checked: %s.", strings.Join(checks, "; "))
+}
+
+// joinAnd joins items as "a", "a and b" or "a, b and c".
+func joinAnd(items []string) string {
+	switch len(items) {
+	case 0:
+		return ""
+	case 1:
+		return items[0]
+	}
+	return strings.Join(items[:len(items)-1], ", ") + " and " + items[len(items)-1]
+}

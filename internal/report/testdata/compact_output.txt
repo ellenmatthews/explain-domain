@@ -1,0 +1,13 @@
+explain-domain: example.com
+
+NAMESERVERS  ns1.example.com       example.com, self-hosted
+             auth.dns.example.net  example.net
+HTTP         https://example.com/      302 → https://www.example.com/  server: BigIP
+             https://www.example.com/  200  Cloudflare (CDN)  HSTS 182d
+DNSSEC       not signed
+CNAME        nothing found
+ROUTE        unavailable (traceroute isn't installed)
+
+SUMMARY
+  • DNS is run by example.com and example.net (2 separate organisations),
+    and isn't signed with DNSSEC. [availability]

@@ -178,6 +178,7 @@ func (c *DomainWhois) run(ctx context.Context, d target.Domain, now time.Time) R
 		r.Values = append(r.Values, Field{"Status", s})
 	}
 	r.Values = append(r.Values, Field{"Contacts", string(data.Contacts)})
+	r.Brief = domainBrief(data)
 
 	r.Findings = append(r.Findings, Finding{Text: explain.DomainRegistered(data.Registrar, data.Created)})
 	if exp, err := time.Parse("2006-01-02", data.Expires); err == nil {
@@ -338,4 +339,26 @@ func formatWHOISDate(s string) string {
 		}
 	}
 	return s
+}
+
+// domainBrief is the compact view: who, when, and how it's protected.
+func domainBrief(data DomainWhoisData) []string {
+	var first []string
+	if data.Registrar != "" {
+		first = append(first, data.Registrar)
+	}
+	if data.Created != "" {
+		first = append(first, "created "+data.Created)
+	}
+	if data.Expires != "" {
+		first = append(first, "expires "+data.Expires)
+	}
+	second := "contacts: " + string(data.Contacts)
+	for _, s := range data.Statuses {
+		if strings.HasSuffix(strings.ToLower(s), "transferprohibited") {
+			second += ", transfer-locked"
+			break
+		}
+	}
+	return []string{strings.Join(first, "  "), second}
 }

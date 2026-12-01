@@ -70,6 +70,9 @@ func (c *CNAME) Run(ctx context.Context, d target.Domain) Result {
 
 	data := CNAMEData{Bare: b, WWW: w}
 	r.Values = []Field{{bare, describeSetup(b)}, {www, describeSetup(w)}}
+	for _, f := range r.Values {
+		r.Brief = append(r.Brief, f.Label+"\t"+f.Value)
+	}
 
 	switch {
 	case !b.Exists || !w.Exists:

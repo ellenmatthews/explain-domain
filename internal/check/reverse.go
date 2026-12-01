@@ -93,6 +93,9 @@ func (c *Reverse) Run(ctx context.Context, d target.Domain) Result {
 			}
 		}
 	}
+	for _, f := range r.Values {
+		r.Brief = append(r.Brief, f.Label+"\t"+f.Value)
+	}
 	if sameDomain {
 		r.Findings = append(r.Findings, Finding{Text: explain.ReverseSameDomain(own)})
 	}

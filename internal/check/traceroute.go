@@ -110,6 +110,7 @@ func (c *Traceroute) Run(ctx context.Context, d target.Domain) Result {
 		r.Values = append(r.Values, Field{strconv.Itoa(h.Number), describeHop(h)})
 	}
 	r.Findings = traceFindings(data, runCtx.Err() != nil)
+	r.Brief = []string{traceBrief(data)}
 	return r
 }
 
@@ -258,4 +259,22 @@ func appendResponder(list []TraceResponder, r TraceResponder) []TraceResponder {
 		}
 	}
 	return append(list, r)
+}
+
+// traceBrief is the compact view: the hop count and networks crossed.
+func traceBrief(data TraceData) string {
+	var path []string
+	for _, h := range data.Hops {
+		if h.Operator != "" && (len(path) == 0 || path[len(path)-1] != h.Operator) {
+			path = append(path, h.Operator)
+		}
+	}
+	s := fmt.Sprintf("%d hops", len(data.Hops))
+	if len(path) > 0 {
+		s += ": " + strings.Join(path, " → ")
+	}
+	if data.Reached {
+		return s + " (reached)"
+	}
+	return s + " (didn't reach the server)"
 }

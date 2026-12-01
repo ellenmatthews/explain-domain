@@ -81,7 +81,7 @@ func TestNS(t *testing.T) {
 			wantStatus:    StatusOK,
 			wantZone:      "example.com",
 			wantOperators: []string{"Amazon Route 53"},
-			wantValues:    []string{"ns-1.awsdns-01.com  (Amazon Route 53, DNS)"},
+			wantValues:    []string{"ns-1.awsdns-01.com  (Amazon Route 53)"},
 			wantFindings:  []string{"All the nameservers appear to be run by Amazon Route 53"},
 		},
 		{
@@ -170,7 +170,21 @@ func TestNS(t *testing.T) {
 				findings = append(findings, f.Text)
 			}
 			containsInOrder(t, "findings", findings, tt.wantFindings)
+			if len(r.Brief) < len(data.Nameservers) {
+				t.Errorf("brief = %q, want a line per nameserver", r.Brief)
+			}
 		})
+	}
+}
+
+func TestNSBrief(t *testing.T) {
+	dns := stubDNS{answers: map[string]lookup.DNSResponse{
+		"example.com NS": nsRecords("example.com", "ns1.example.com", "ns-1.awsdns-01.org"),
+	}}
+	r := NewNS(dns, providers.Default()).Run(context.Background(), "example.com")
+	want := []string{"ns1.example.com\texample.com, self-hosted", "ns-1.awsdns-01.org\tAmazon Route 53"}
+	if !slices.Equal(r.Brief, want) {
+		t.Errorf("brief = %q, want %q", r.Brief, want)
 	}
 }
 

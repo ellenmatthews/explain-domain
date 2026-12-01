@@ -87,6 +87,13 @@ func (c *DNSSEC) Run(ctx context.Context, d target.Domain) Result {
 	}
 	data.Signed = len(data.DS) > 0
 	r.Status, r.Data = StatusOK, data
+	if data.Signed {
+		for _, f := range r.Values {
+			r.Brief = append(r.Brief, "signed\t"+f.Value)
+		}
+	} else {
+		r.Brief = []string{"not signed"}
+	}
 
 	parent := zone[strings.Index(zone, ".")+1:]
 	if data.Signed {

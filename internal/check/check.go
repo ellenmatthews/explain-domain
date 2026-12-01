@@ -54,10 +54,12 @@ type Finding struct {
 type Result struct {
 	ID       string        `json:"id"`
 	Title    string        `json:"title"`
+	Short    string        `json:"-"` // label for the compact view, e.g. "NAMESERVERS"
 	About    string        `json:"about"`
 	Commands []string      `json:"commands,omitempty"` // equivalent manual commands, e.g. "dig NS example.com +short"
 	Status   Status        `json:"status"`
 	Values   []Field       `json:"values,omitempty"`
+	Brief    []string      `json:"-"` // a few lines for the compact view; cells separated by tabs
 	Data     any           `json:"data,omitempty"`
 	Findings []Finding     `json:"findings,omitempty"`
 	Err      string        `json:"error,omitempty"`

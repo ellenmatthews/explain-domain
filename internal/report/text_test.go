@@ -48,7 +48,11 @@ func TestText(t *testing.T) {
 	}
 
 	var b strings.Builder
-	if err := Text(&b, "example.com", results); err != nil {
+	summary := []check.Finding{
+		{Text: "DNS is run by example.net.", Concept: check.Availability},
+		{Text: "Not checked: Traceroute (unavailable)."},
+	}
+	if err := Text(&b, "example.com", results, summary); err != nil {
 		t.Fatal(err)
 	}
 

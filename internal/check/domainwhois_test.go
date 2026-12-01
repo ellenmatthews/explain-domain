@@ -209,6 +209,18 @@ func TestDomainWhoisNoDetails(t *testing.T) {
 	}
 }
 
+func TestDomainWhoisBrief(t *testing.T) {
+	r := NewDomainWhois(stubWHOIS{
+		"whois.iana.org example.com":              ianaCOM,
+		"whois.example-registry.net example.com":  registryCOM,
+		"whois.example-registrar.net example.com": registrarCOM,
+	}).run(context.Background(), "example.com", testNow)
+	want := []string{"Example Registrar AB  created 2006-04-23  expires 2030-04-23", "contacts: redacted, transfer-locked"}
+	if fmt.Sprint(r.Brief) != fmt.Sprint(want) {
+		t.Errorf("brief = %q, want %q", r.Brief, want)
+	}
+}
+
 func TestFormatWHOISDate(t *testing.T) {
 	tests := []struct{ in, want string }{
 		{"2006-04-23T09:07:50Z", "2006-04-23"},

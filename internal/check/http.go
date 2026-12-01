@@ -92,9 +92,10 @@ func (c *HTTP) Run(ctx context.Context, d target.Domain) Result {
 	}
 	r.Status, r.Data = StatusOK, data
 
-	shown := map[string]bool{}
+	shown, briefShown := map[string]bool{}, map[string]bool{}
 	for _, ch := range data.Chains {
 		r.Values = append(r.Values, chainValues(ch, shown)...)
+		r.Brief = append(r.Brief, chainBrief(ch, briefShown)...)
 	}
 	r.Findings = c.findings(data, bare)
 	return r
@@ -220,7 +221,7 @@ func (c *HTTP) findings(data HTTPData, bare string) []Finding {
 			continue
 		}
 		if hsts := h.header.Get("Strict-Transport-Security"); hsts != "" {
-			days, preload := parseHSTS(hsts)
+			days, preload := ParseHSTS(hsts)
 			fs = append(fs, Finding{explain.HTTPHSTS(h.URL, days, preload), Confidentiality})
 		} else {
 			fs = append(fs, Finding{explain.HTTPNoHSTS(h.URL), Confidentiality})
@@ -261,6 +262,41 @@ func chainValues(ch HTTPChain, shown map[string]bool) []Field {
 	return fs
 }
 
+// chainBrief is the compact view: one line per hop with its status, where
+// it redirects, and the headers that matter most.
+func chainBrief(ch HTTPChain, shown map[string]bool) []string {
+	if len(ch.Hops) == 0 {
+		return []string{ch.Start + "\tfailed: " + ch.Err}
+	}
+	var lines []string
+	for _, h := range ch.Hops {
+		if shown[h.URL] {
+			return append(lines, h.URL+"\t(same as above)")
+		}
+		shown[h.URL] = true
+		status := strconv.Itoa(h.Status)
+		if h.Location != "" {
+			status += " → " + h.Location
+		}
+		var notes []string
+		switch {
+		case h.cdn != "":
+			notes = append(notes, h.cdn+" (CDN)")
+		case h.header.Get("Server") != "":
+			notes = append(notes, "server: "+h.header.Get("Server"))
+		}
+		if hsts := h.header.Get("Strict-Transport-Security"); hsts != "" {
+			days, _ := ParseHSTS(hsts)
+			notes = append(notes, fmt.Sprintf("HSTS %dd", days))
+		}
+		lines = append(lines, strings.Join(append([]string{h.URL + "\t" + status}, notes...), "  "))
+	}
+	if ch.Err != "" {
+		lines = append(lines, "\t(stopped: "+ch.Err+")")
+	}
+	return lines
+}
+
 func isRedirect(status int) bool {
 	switch status {
 	case http.StatusMovedPermanently, http.StatusFound, http.StatusSeeOther,
@@ -295,8 +331,8 @@ func canonicalURL(raw string) string {
 	return u.String()
 }
 
-// parseHSTS reads max-age (in days) and the preload flag from a Strict-Transport-Security value such as "max-age=31536000; preload".
-func parseHSTS(v string) (days int, preload bool) {
+// ParseHSTS reads max-age (in days) and the preload flag from a Strict-Transport-Security value such as "max-age=31536000; preload".
+func ParseHSTS(v string) (days int, preload bool) {
 	for _, part := range strings.Split(v, ";") {
 		part = strings.ToLower(strings.TrimSpace(part))
 		if age, ok := strings.CutPrefix(part, "max-age="); ok {

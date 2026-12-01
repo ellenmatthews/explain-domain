@@ -12,13 +12,13 @@ I already know Go from my year in industry, and I didn't want to spend ages on p
 
 ## What it does
 
-For each check, it prints:
+By default it prints a compact table of the results, one row per check, followed by a short summary of the overall setup. Add `--explain` and for each check it also prints:
 
 - **What it is**: a short explanation of the record or lookup, plus the command you'd run to do it by hand
 - **Result**: the raw values
 - **Meaning**: an interpretation of this particular result, linked to security ideas like availability, integrity, confidentiality and reconnaissance (linking back to the main focus of my university module which inspired this project)
 
-For example, part of the output for `example.com`:
+For example, part of the output for `example.com --explain`:
 
 ```
 ── Aliases (CNAME) ─────────────────────────────────────────
@@ -56,6 +56,7 @@ You can pass a domain or a URL (`https://www.example.com/page` works too).
 
 | Flag | |
 |---|---|
+| `--explain` | explain what each check is and what its result means |
 | `--timeout` | time limit for each check (default 15s) |
 
 ## Passive lookups only

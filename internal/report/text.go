@@ -9,6 +9,7 @@ import (
 	"text/tabwriter"
 
 	"github.com/ellenmatthews/explain-domain/internal/check"
+	"github.com/ellenmatthews/explain-domain/internal/explain"
 	"github.com/ellenmatthews/explain-domain/internal/target"
 )
 
@@ -18,8 +19,8 @@ const (
 )
 
 // Text writes a readable terminal report: one section per check, each with
-// "What it is", "Result" and "Meaning".
-func Text(w io.Writer, d target.Domain, results []check.Result) error {
+// "What it is", "Result" and "Meaning", then the summary.
+func Text(w io.Writer, d target.Domain, results []check.Result, summary []check.Finding) error {
 	ew := &errWriter{w: w}
 	ew.printf("explain-domain: %s\n", d)
 	for _, r := range results {
@@ -31,6 +32,12 @@ func Text(w io.Writer, d target.Domain, results []check.Result) error {
 			for _, f := range r.Findings {
 				ew.printf("%s\n", wrap(f.Text+conceptTag(f.Concept), "  • ", "    "))
 			}
+		}
+	}
+	if len(summary) > 0 {
+		ew.printf("\n%s\n", heading(explain.SummaryTitle))
+		for _, f := range summary {
+			ew.printf("%s\n", wrap(f.Text+conceptTag(f.Concept), "  • ", "    "))
 		}
 	}
 	return ew.err

@@ -33,3 +33,7 @@ What it is
   An alias that points one name at another name.
 
 Result: nothing found
+
+── Summary ─────────────────────────────────────────────────
+  • DNS is run by example.net. [availability]
+  • Not checked: Traceroute (unavailable).

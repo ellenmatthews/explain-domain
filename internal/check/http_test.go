@@ -177,6 +177,23 @@ func TestHTTP(t *testing.T) {
 	}
 }
 
+func TestHTTPBrief(t *testing.T) {
+	h := stubHTTP{
+		"https://example.com/": resp(302, "Location", "https://www.example.com/", "Server", "BigIP"),
+		"https://www.example.com/": resp(200, "Server", "cloudflare", "Cf-Ray", "0123abcd-LHR",
+			"Strict-Transport-Security", "max-age=15768000"),
+	}
+	r := NewHTTP(h, providers.Default()).Run(context.Background(), "example.com")
+	want := []string{
+		"https://example.com/\t302 → https://www.example.com/  server: BigIP",
+		"https://www.example.com/\t200  Cloudflare (CDN)  HSTS 182d",
+		"https://www.example.com/\t(same as above)",
+	}
+	if !slices.Equal(r.Brief, want) {
+		t.Errorf("brief =\n  %q\nwant\n  %q", r.Brief, want)
+	}
+}
+
 func TestParseHSTS(t *testing.T) {
 	tests := []struct {
 		in          string
@@ -190,9 +207,9 @@ func TestParseHSTS(t *testing.T) {
 		{"includeSubDomains", 0, false},
 	}
 	for _, tt := range tests {
-		days, preload := parseHSTS(tt.in)
+		days, preload := ParseHSTS(tt.in)
 		if days != tt.wantDays || preload != tt.wantPreload {
-			t.Errorf("parseHSTS(%q) = %d, %v; want %d, %v", tt.in, days, preload, tt.wantDays, tt.wantPreload)
+			t.Errorf("ParseHSTS(%q) = %d, %v; want %d, %v", tt.in, days, preload, tt.wantDays, tt.wantPreload)
 		}
 	}
 }

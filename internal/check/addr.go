@@ -58,6 +58,9 @@ func (c *Addr) Run(ctx context.Context, d target.Domain) Result {
 	for _, a := range v6 {
 		r.Values = append(r.Values, Field{"IPv6", a})
 	}
+	for _, f := range r.Values {
+		r.Brief = append(r.Brief, f.Label+"\t"+f.Value)
+	}
 
 	switch {
 	case len(v4) == 0 && len(v6) == 0:

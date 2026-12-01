@@ -21,6 +21,7 @@ func TestRun(t *testing.T) {
 		{"domain", []string{"https://Example.com/"}, 0, "explain-domain: example.com", ""},
 		{"flag after domain", []string{"example.com", "--timeout", "5s"}, 0, "explain-domain: example.com", ""},
 		{"flag before domain", []string{"--timeout=5s", "example.com"}, 0, "explain-domain: example.com", ""},
+		{"explain flag", []string{"example.com", "--explain"}, 0, "explain-domain: example.com", ""},
 		{"no domain", nil, 2, "", "no domain given"},
 		{"two domains", []string{"example.com", "example.org"}, 2, "", "extra arguments"},
 		{"invalid domain", []string{"192.0.2.1"}, 2, "", "IP address"},

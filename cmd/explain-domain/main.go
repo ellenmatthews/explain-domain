@@ -16,6 +16,7 @@ import (
 	"github.com/ellenmatthews/explain-domain/internal/lookup"
 	"github.com/ellenmatthews/explain-domain/internal/providers"
 	"github.com/ellenmatthews/explain-domain/internal/report"
+	"github.com/ellenmatthews/explain-domain/internal/summary"
 	"github.com/ellenmatthews/explain-domain/internal/target"
 )
 
@@ -24,8 +25,9 @@ const usage = `Usage: explain-domain [flags] <domain>
 Runs passive, public lookups (DNS, WHOIS, HTTP, traceroute) against a domain
 and explains what each result means.
 
-Example:
+Examples:
   explain-domain example.com
+  explain-domain example.com --explain
 
 Flags:
 `
@@ -68,6 +70,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, newChecks
 		fs.PrintDefaults()
 	}
 	timeout := fs.Duration("timeout", 15*time.Second, "time limit for each check")
+	explainFlag := fs.Bool("explain", false, "explain what each check is and what its result means")
 
 	input, err := parseArgs(fs, args)
 	if err != nil {
@@ -91,7 +94,11 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, newChecks
 	}
 	results := check.RunAll(ctx, checks, d, *timeout)
 
-	if err := report.Text(stdout, d, results); err != nil {
+	render := report.Compact
+	if *explainFlag {
+		render = report.Text
+	}
+	if err := render(stdout, d, results, summary.Build(d, results)); err != nil {
 		fmt.Fprintf(stderr, "explain-domain: writing output: %v\n", err)
 		return 1
 	}

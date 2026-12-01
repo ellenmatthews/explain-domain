@@ -176,6 +176,14 @@ func TestTraceroute(t *testing.T) {
 	}
 }
 
+func TestTracerouteBrief(t *testing.T) {
+	r := NewTraceroute(&stubCommander{stdout: macRoute, stderr: macHeader}, providers.Default()).Run(context.Background(), "example.com")
+	want := "5 hops: private network → example-isp.net → Jisc → example.com (reached)"
+	if len(r.Brief) != 1 || r.Brief[0] != want {
+		t.Errorf("brief = %q, want [%q]", r.Brief, want)
+	}
+}
+
 func TestTracerouteAsksForLongerTimeout(t *testing.T) {
 	var c Check = NewTraceroute(&stubCommander{}, providers.Default())
 	if to, ok := c.(Timeouter); !ok || to.Timeout() <= traceRunLimit {

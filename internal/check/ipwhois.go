@@ -110,6 +110,17 @@ func (c *IPWhois) Run(ctx context.Context, d target.Domain) Result {
 		}
 	}
 
+	var cells []string
+	for _, v := range []string{data.Range, data.Holder, data.OriginAS} {
+		if v != "" {
+			cells = append(cells, v)
+		}
+	}
+	if len(cells) > 0 {
+		r.Brief = append(r.Brief, strings.Join(cells, "\t"))
+	}
+	r.Brief = append(r.Brief, chain)
+
 	if data.Range != "" && data.Holder != "" {
 		r.Findings = append(r.Findings, Finding{Text: explain.IPWhoisHolder(data.Address, data.Range, data.Holder)})
 	}

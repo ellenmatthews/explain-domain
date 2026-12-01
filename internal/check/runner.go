@@ -65,6 +65,9 @@ func runOne(ctx context.Context, c Check, d target.Domain, timeout time.Duration
 	if r.About == "" {
 		r.About = info.About
 	}
+	if r.Short == "" {
+		r.Short = info.Short
+	}
 	r.Elapsed = time.Since(start)
 	return r
 }

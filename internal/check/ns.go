@@ -88,6 +88,10 @@ func (c *NS) Run(ctx context.Context, d target.Domain) Result {
 	}
 	for _, ns := range data.Nameservers {
 		r.Values = append(r.Values, Field{"Nameserver", ns.Host + "  " + describe(ns)})
+		r.Brief = append(r.Brief, ns.Host+"\t"+strings.Trim(describe(ns), "()"))
+	}
+	if zone != string(d) {
+		r.Brief = append(r.Brief, "(zone "+zone+")")
 	}
 
 	if zone != string(d) {
@@ -147,8 +151,10 @@ func registrableDomain(host string) string {
 
 func describe(ns Nameserver) string {
 	switch {
-	case ns.Role != "":
+	case ns.Role != "" && ns.Role != "DNS": // every nameserver is DNS, so only other roles are worth saying
 		return fmt.Sprintf("(%s, %s)", ns.Operator, ns.Role)
+	case ns.Role == "DNS":
+		return fmt.Sprintf("(%s)", ns.Operator)
 	case ns.SelfHosted:
 		return fmt.Sprintf("(%s, self-hosted)", ns.Operator)
 	default:
