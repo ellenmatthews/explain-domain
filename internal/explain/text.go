@@ -29,6 +29,10 @@ var checks = map[string]Info{
 		Title: "Aliases (CNAME)",
 		About: "A CNAME makes one name an alias for another, so lookups of it continue at the target name instead. Comparing the bare domain with www shows whether they're served the same way, or whether one goes through a CDN or other provider.",
 	},
+	"dnssec": {
+		Title: "DNSSEC (DS)",
+		About: "DNSSEC adds digital signatures to DNS records, so a resolver can check an answer really came from the domain's owner and wasn't forged. A DS record, published in the parent zone, links the domain's signing key into a chain of trust that runs up to the DNS root.",
+	},
 }
 
 // For returns the text for a check ID. Unknown IDs get the ID as the title,
@@ -120,3 +124,17 @@ func CNAMECDN(name, provider string) string {
 }
 
 const CNAMEApex = "The bare domain can't be an alias itself (a CNAME at the top of a zone would clash with its NS records), so it's common for only www to use one."
+
+// DNSSEC (dnssec)
+
+// DNSSECSigned is used when the parent zone publishes a DS record.
+func DNSSECSigned(zone, parent string) string {
+	return fmt.Sprintf("A DS record for %s is published in the %s zone, so resolvers that check DNSSEC can verify its answers came from its owner and weren't forged on the way, for example by cache poisoning.", zone, parent)
+}
+
+// DNSSECUnsigned is used when there's no DS record.
+func DNSSECUnsigned(zone string) string {
+	return fmt.Sprintf("No DS record is published, so resolvers can't verify %s's DNS answers. That leaves room for forged answers, such as in a cache poisoning attack, to send visitors to the wrong address. Unsigned domains are common, and HTTPS still protects the connection itself.", zone)
+}
+
+const DNSSECWeakDigest = "A DS record uses a SHA-1 digest, which is considered weak and is being phased out in favour of SHA-256."

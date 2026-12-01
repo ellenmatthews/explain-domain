@@ -25,7 +25,15 @@ func (s stubDNS) Lookup(_ context.Context, name string, t dnsmessage.Type) (look
 	if s.err != nil {
 		return lookup.DNSResponse{}, s.err
 	}
-	return s.answers[name+" "+strings.TrimPrefix(t.String(), "Type")], nil
+	return s.answers[name+" "+typeName(t)], nil
+}
+
+// typeName gives a record type's short name, e.g. "NS". dnsmessage doesn't know DS, so it's named here.
+func typeName(t dnsmessage.Type) string {
+	if t == lookup.TypeDS {
+		return "DS"
+	}
+	return strings.TrimPrefix(t.String(), "Type")
 }
 
 func nsRecords(zone string, hosts ...string) lookup.DNSResponse {
