@@ -51,3 +51,34 @@ func TestReferral(t *testing.T) {
 		})
 	}
 }
+
+func TestParseWHOISIndentedValues(t *testing.T) {
+	// Jisc style: key alone, value on the next line indented with a tab.
+	jisc := parseWHOIS("Domain:\n\texample.ac.uk\n\nRegistered By:\n\tExample Registrar Ltd\n\nServers:\n\tns1.example.ac.uk\t2001:db8::1\n\nRenewal date:\n\tTuesday 7th Sep 2027\n")
+	// Nominet style: nested blocks, some children are fields themselves.
+	nominet := parseWHOIS("    Registrar:\n        Example Registrar Ltd [Tag = EXAMPLE]\n        URL: https://www.example.net\n\n    Relevant dates:\n        Registered on: before Aug-1996\n        Expiry date:  13-Dec-2034\n")
+	tests := []struct {
+		name string
+		f    whoisFields
+		key  string
+		want string
+	}{
+		{"jisc value", jisc, "registered by", "Example Registrar Ltd"},
+		{"jisc nameserver line isn't a field", jisc, "servers", "ns1.example.ac.uk\t2001:db8::1"},
+		{"jisc date", jisc, "renewal date", "Tuesday 7th Sep 2027"},
+		{"nominet value", nominet, "registrar", "Example Registrar Ltd [Tag = EXAMPLE]"},
+		{"nominet nested field", nominet, "expiry date", "13-Dec-2034"},
+		{"nominet nested field 2", nominet, "registered on", "before Aug-1996"},
+		{"nested field isn't a value of its parent", nominet, "relevant dates", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := tt.f.first(tt.key); got != tt.want {
+				t.Errorf("first(%q) = %q, want %q", tt.key, got, tt.want)
+			}
+		})
+	}
+	if _, ok := jisc["ns1.example.ac.uk\t2001"]; ok {
+		t.Error("a nameserver line was parsed as a field")
+	}
+}

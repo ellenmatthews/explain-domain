@@ -1,6 +1,7 @@
 package check
 
 import (
+	"regexp"
 	"strings"
 )
 
@@ -11,24 +12,50 @@ import (
 // maxReferrals caps how many WHOIS servers a lookup is passed between.
 const maxReferrals = 5
 
-// whoisFields holds every "key: value" line of a reply.
-// Keys are lowercased; values keep their original order.
+// whoisFields holds every field of a reply. Keys are lowercased; values
+// keep their original order.
 type whoisFields map[string][]string
 
+// whoisKey matches what a field name looks like: words, spaces and a little
+// punctuation. It rules out lines that merely contain a colon, such as
+// "ns1.example.com  2001:db8::1" or a time of day.
+var whoisKey = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9 /()_-]{0,40}$`)
+
+// parseWHOIS reads both common layouts:
+//
+//	Registrar: Example Registrar          (key and value on one line)
+//
+//	Registrar:                            (key alone, values indented below)
+//	    Example Registrar
+//
+// Indented lines under a key are its values, unless they're fields of
+// their own, as in Nominet's nested "Relevant dates:" block.
 func parseWHOIS(text string) whoisFields {
 	f := whoisFields{}
-	for _, line := range strings.Split(text, "\n") {
-		line = strings.TrimSpace(line)
+	parent, parentIndent := "", -1
+	for _, raw := range strings.Split(text, "\n") {
+		line := strings.TrimSpace(raw)
 		if line == "" || line[0] == '%' || line[0] == '#' {
+			parent = ""
 			continue
 		}
+		indent := len(strings.TrimRight(raw, "\r")) - len(strings.TrimLeft(raw, " \t"))
+		if parent != "" && indent <= parentIndent {
+			parent = ""
+		}
+
 		k, v, ok := strings.Cut(line, ":")
-		if !ok {
+		if ok && whoisKey.MatchString(strings.TrimSpace(k)) {
+			k = strings.ToLower(strings.TrimSpace(k))
+			if v = strings.TrimSpace(v); v != "" {
+				f[k] = append(f[k], v)
+			} else {
+				parent, parentIndent = k, indent
+			}
 			continue
 		}
-		k = strings.ToLower(strings.TrimSpace(k))
-		if v = strings.TrimSpace(v); v != "" {
-			f[k] = append(f[k], v)
+		if parent != "" {
+			f[parent] = append(f[parent], line)
 		}
 	}
 	return f
