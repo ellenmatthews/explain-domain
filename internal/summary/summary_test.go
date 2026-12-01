@@ -138,3 +138,11 @@ func TestBuildGroupsBanners(t *testing.T) {
 		t.Errorf("summary is missing %q:\n%s", want, got)
 	}
 }
+
+func TestBuildRegistrationWithOnlyContacts(t *testing.T) {
+	results := []check.Result{ok("domainwhois", check.DomainWhoisData{Domain: "example.com", Created: "1992-01-01", Contacts: check.ContactsNotShown})}
+	got := strings.Join(texts(Build("example.com", results)), "\n")
+	if want := "The registration has contact details not published."; !strings.Contains(got, want) {
+		t.Errorf("summary is missing %q:\n%s", want, got)
+	}
+}

@@ -184,6 +184,19 @@ func TestTracerouteBrief(t *testing.T) {
 	}
 }
 
+func TestTracerouteOneHop(t *testing.T) {
+	r := NewTraceroute(&stubCommander{
+		stdout: " 1  edge.example.com (192.0.2.10)  1.0 ms\n",
+		stderr: macHeader,
+	}, providers.Default()).Run(context.Background(), "example.com")
+	if want := "1 hop: example.com (reached)"; len(r.Brief) != 1 || r.Brief[0] != want {
+		t.Errorf("brief = %q, want [%q]", r.Brief, want)
+	}
+	if !strings.Contains(r.Findings[0].Text, "reaching the server in 1 hop.") {
+		t.Errorf("finding = %q, want \"1 hop\"", r.Findings[0].Text)
+	}
+}
+
 func TestTracerouteAsksForLongerTimeout(t *testing.T) {
 	var c Check = NewTraceroute(&stubCommander{}, providers.Default())
 	if to, ok := c.(Timeouter); !ok || to.Timeout() <= traceRunLimit {

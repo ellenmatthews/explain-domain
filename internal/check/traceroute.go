@@ -270,6 +270,9 @@ func traceBrief(data TraceData) string {
 		}
 	}
 	s := fmt.Sprintf("%d hops", len(data.Hops))
+	if len(data.Hops) == 1 {
+		s = "1 hop"
+	}
 	if len(path) > 0 {
 		s += ": " + strings.Join(path, " → ")
 	}

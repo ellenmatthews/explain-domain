@@ -341,10 +341,14 @@ const TraceNeedsPermission = "traceroute needs extra permissions on this system 
 
 // TracePath summarises which networks the route passes through.
 func TracePath(path string, hops int, reached bool) string {
-	if reached {
-		return fmt.Sprintf("The route passes through: %s, reaching the server in %d hops.", path, hops)
+	n := fmt.Sprintf("%d hops", hops)
+	if hops == 1 {
+		n = "1 hop"
 	}
-	return fmt.Sprintf("The route passes through: %s, over %d hops.", path, hops)
+	if reached {
+		return fmt.Sprintf("The route passes through: %s, reaching the server in %s.", path, n)
+	}
+	return fmt.Sprintf("The route passes through: %s, over %s.", path, n)
 }
 
 // TraceFiltered is used when the last hops before the server don't reply.
@@ -445,17 +449,22 @@ func SummaryRegistration(registrar, expires string, locked bool, contacts string
 	if locked {
 		parts = append(parts, "locked against transfer")
 	}
+	var who string
 	switch contacts {
 	case "public":
-		parts = append(parts, "with named contacts public")
+		who = "named contacts public"
 	case "organisation only":
-		parts = append(parts, "with only organisation contact details public")
+		who = "only organisation contact details public"
 	case "redacted":
-		parts = append(parts, "with contact details redacted")
+		who = "contact details redacted"
 	default:
-		parts = append(parts, "with contact details not published")
+		who = "contact details not published"
 	}
-	return "The domain is " + joinAnd(parts) + "."
+	if len(parts) == 0 {
+		// Nothing else to say, so the contacts make the whole sentence.
+		return "The registration has " + who + "."
+	}
+	return "The domain is " + joinAnd(append(parts, "with "+who)) + "."
 }
 
 // SummaryVisible lists what anyone can find out, for reconnaissance.
