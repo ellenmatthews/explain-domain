@@ -25,6 +25,10 @@ var checks = map[string]Info{
 		Title: "Addresses (A / AAAA)",
 		About: "A records give the IPv4 address a name points to, and AAAA records give the IPv6 address. This is where the domain actually lives: the address a browser connects to.",
 	},
+	"cname": {
+		Title: "Aliases (CNAME)",
+		About: "A CNAME makes one name an alias for another, so lookups of it continue at the target name instead. Comparing the bare domain with www shows whether they're served the same way, or whether one goes through a CDN or other provider.",
+	},
 }
 
 // For returns the text for a check ID. Unknown IDs get the ID as the title,
@@ -79,3 +83,40 @@ func AddrMultiple(n int, kind string) string {
 func AddrPrivate(addr string) string {
 	return fmt.Sprintf("%s is a private address that can't be reached from the internet. Publishing it in public DNS reveals part of the internal network's layout.", addr)
 }
+
+// Aliases (cname)
+
+// CNAMEMissing is used when one of the two names doesn't resolve at all.
+func CNAMEMissing(name string) string {
+	return fmt.Sprintf("%s has no address, so visitors who use that name won't reach a site.", name)
+}
+
+// CNAMEToBare is used when www is an alias for the bare domain.
+func CNAMEToBare(www, bare string) string {
+	return fmt.Sprintf("%s is an alias for %s, so both names reach the same server.", www, bare)
+}
+
+const CNAMESame = "Neither name is an alias, and both point at the same addresses, so they're set up the same way."
+
+// CNAMEDifferent flags a bare domain and www that are set up differently.
+// Each description finishes a sentence starting with the name, e.g. "points straight at its own addresses".
+func CNAMEDifferent(bare, bareDesc, www, wwwDesc string) string {
+	return fmt.Sprintf("The two names are set up differently: %s %s, while %s %s.", bare, bareDesc, www, wwwDesc)
+}
+
+const CNAMEDescDirect = "points straight at an IP address"
+
+// CNAMEDescAlias describes a name that's an alias, for CNAMEDifferent.
+func CNAMEDescAlias(target, provider string) string {
+	if provider != "" {
+		return fmt.Sprintf("goes through %s (%s)", provider, target)
+	}
+	return "is an alias for " + target
+}
+
+// CNAMECDN is used when a name is served through a CDN.
+func CNAMECDN(name, provider string) string {
+	return fmt.Sprintf("%s is served through %s's CDN. Visitors connect to %s's servers, which serve cached copies and filter traffic before it reaches the origin server.", name, provider, provider)
+}
+
+const CNAMEApex = "The bare domain can't be an alias itself (a CNAME at the top of a zone would clash with its NS records), so it's common for only www to use one."
