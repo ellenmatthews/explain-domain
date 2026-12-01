@@ -29,7 +29,8 @@ checksum:
   name_template: checksums.txt
 
 changelog:
-  sort: asc
+  # Newest first, as git lists them, with short hashes.
+  abbrev: 7
   filters:
     exclude:
       - "^docs:"

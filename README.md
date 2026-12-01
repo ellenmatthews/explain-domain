@@ -106,6 +106,8 @@ go install github.com/ellenmatthews/explain-domain/cmd/explain-domain@latest
 explain-domain example.com
 ```
 
+Or download a prebuilt binary for macOS or Linux from the [releases page](https://github.com/ellenmatthews/explain-domain/releases).
+
 You can pass a domain or a URL (`https://www.example.com/page` works too).
 
 | Flag | |
@@ -122,6 +124,54 @@ Results depend on where you run it from. Some networks give their own users a di
 It only makes normal, public requests: DNS queries, WHOIS lookups, HEAD requests to the website's home page and wherever it redirects to, and a traceroute using your system's `traceroute` command. No port scanning, subdomain guessing or vulnerability probing.
 
 WHOIS records often include people's names and phone numbers. The tool only reads the few fields it needs, and reports whether contact details are public or redacted without ever showing or storing them. When it looks up who holds an IP address in Europe, Asia-Pacific or Africa, it doesn't even ask for them.
+
+## How it works
+
+```mermaid
+flowchart LR
+    input["example.com<br/>or a URL"] --> normalise["Normalise<br/>strip scheme, path, port"]
+    normalise --> runner["Run every check at once,<br/>each with its own time limit"]
+
+    subgraph checks["Checks"]
+        direction TB
+        ns["Nameservers"]
+        addr["Addresses"]
+        cname["Aliases"]
+        dnssec["DNSSEC"]
+        rev["Reverse DNS"]
+        http["Web server"]
+        ipw["Address owner"]
+        dw["Registration"]
+        tr["Route"]
+    end
+
+    runner --> checks
+
+    subgraph outside["Public lookups"]
+        direction TB
+        resolver[("DNS resolver")]
+        whois[("WHOIS: IANA, then<br/>the right registry")]
+        site[("The website")]
+        routers[("Routers on the way,<br/>via traceroute")]
+    end
+
+    ns & addr & cname & dnssec & rev --> resolver
+    ipw & dw --> whois
+    http --> site
+    tr --> routers
+
+    providers[/"providers.json<br/>who runs each host"/] -.-> checks
+
+    checks --> summary["Summary<br/>combines the checks"]
+    checks --> output{"Output"}
+    summary --> output
+    output --> compact["Compact table<br/>(default)"]
+    output --> explain["--explain"]
+    output --> json["--json"]
+    output --> markdown["--out<br/>markdown report"]
+```
+
+Each check runs on its own, so a slow or failing lookup never holds up the others. The checks compare hostnames and response headers against [`providers.json`](internal/providers/providers.json) to recognise CDNs, DNS providers and networks, and the summary then combines what several checks found, for example a bare domain that bypasses the CDN its `www` uses.
 
 ## How it was built
 
