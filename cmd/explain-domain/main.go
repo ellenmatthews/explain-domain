@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime/debug"
 	"time"
 
 	"github.com/ellenmatthews/explain-domain/internal/check"
@@ -34,6 +35,21 @@ Examples:
 
 Flags:
 `
+
+// version is set at build time by GoReleaser (-ldflags "-X main.version=…").
+var version = "dev"
+
+// buildVersion returns the release version: GoReleaser's, or the module
+// version when installed with "go install …@v0.1.0".
+func buildVersion() string {
+	if version != "dev" {
+		return version
+	}
+	if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" && info.Main.Version != "(devel)" {
+		return info.Main.Version
+	}
+	return version
+}
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
@@ -76,7 +92,13 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, newChecks
 	explainFlag := fs.Bool("explain", false, "explain what each check is and what its result means")
 	jsonFlag := fs.Bool("json", false, "print machine-readable JSON instead of text")
 	outDir := fs.String("out", "", "also save a markdown report in this `directory`")
+	versionFlag := fs.Bool("version", false, "print the version and exit")
 
+	// --version works on its own, without a domain.
+	if err := fs.Parse(args); err == nil && *versionFlag {
+		fmt.Fprintf(stdout, "explain-domain %s\n", buildVersion())
+		return 0
+	}
 	input, err := parseArgs(fs, args)
 	if err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -84,6 +106,10 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, newChecks
 		}
 		fmt.Fprintf(stderr, "explain-domain: %v\n", err)
 		return 2
+	}
+	if *versionFlag { // given after the domain
+		fmt.Fprintf(stdout, "explain-domain %s\n", buildVersion())
+		return 0
 	}
 
 	d, err := target.Normalise(input)

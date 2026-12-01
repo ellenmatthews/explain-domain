@@ -30,6 +30,8 @@ func TestRun(t *testing.T) {
 		{"invalid domain", []string{"192.0.2.1"}, 2, "", "IP address"},
 		{"unknown flag", []string{"--nope", "example.com"}, 2, "", "flag provided but not defined"},
 		{"help", []string{"-h"}, 0, "", "Usage: explain-domain"},
+		{"version", []string{"--version"}, 0, "explain-domain dev", ""},
+		{"version after domain", []string{"example.com", "--version"}, 0, "explain-domain dev", ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
