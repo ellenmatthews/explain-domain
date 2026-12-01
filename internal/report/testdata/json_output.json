@@ -1,0 +1,69 @@
+{
+  "domain": "example.com",
+  "generated": "2026-12-01T14:03:00Z",
+  "checks": [
+    {
+      "id": "dnssec",
+      "title": "DNSSEC (DS)",
+      "about": "DNSSEC adds digital signatures to DNS records.",
+      "commands": [
+        "dig DS example.com +short"
+      ],
+      "status": "ok",
+      "values": [
+        {
+          "label": "DS",
+          "value": "key 12345, ECDSA P-256, SHA-256 digest"
+        }
+      ],
+      "data": {
+        "signed": true,
+        "zone": "example.com"
+      },
+      "findings": [
+        {
+          "text": "A DS record for example.com is published in the com zone.",
+          "concept": "authenticity"
+        }
+      ]
+    },
+    {
+      "id": "http",
+      "title": "Web server (HTTP)",
+      "about": "",
+      "status": "ok",
+      "values": [
+        {
+          "label": "https://example.com/",
+          "value": "HTTP/2.0 301 Moved Permanently → https://www.example.com/"
+        },
+        {
+          "label": "  server",
+          "value": "example-server"
+        }
+      ]
+    },
+    {
+      "id": "cname",
+      "title": "Aliases (CNAME)",
+      "about": "",
+      "status": "ok"
+    },
+    {
+      "id": "traceroute",
+      "title": "Route (traceroute)",
+      "about": "",
+      "status": "unavailable",
+      "error": "traceroute isn't installed"
+    }
+  ],
+  "summary": [
+    {
+      "text": "DNS is run by example.net, and is signed with DNSSEC.",
+      "concept": "availability"
+    },
+    {
+      "text": "Not checked: Route (traceroute) (unavailable)."
+    }
+  ]
+}

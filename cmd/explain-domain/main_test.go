@@ -2,6 +2,9 @@ package main
 
 import (
 	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -42,5 +45,40 @@ func TestRun(t *testing.T) {
 				t.Errorf("stderr = %q, want it to contain %q", stderr.String(), tt.wantStderr)
 			}
 		})
+	}
+}
+
+func TestRunJSON(t *testing.T) {
+	var stdout, stderr strings.Builder
+	if code := run(context.Background(), []string{"example.com", "--json"}, &stdout, &stderr, noChecks); code != 0 {
+		t.Fatalf("exit code %d, stderr: %s", code, stderr.String())
+	}
+	var out struct {
+		Domain string `json:"domain"`
+	}
+	if err := json.Unmarshal([]byte(stdout.String()), &out); err != nil || out.Domain != "example.com" {
+		t.Errorf("got %q, %v; want JSON for example.com", stdout.String(), err)
+	}
+}
+
+func TestRunOut(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "results") // doesn't exist yet
+	var stdout, stderr strings.Builder
+	if code := run(context.Background(), []string{"example.com", "--out", dir}, &stdout, &stderr, noChecks); code != 0 {
+		t.Fatalf("exit code %d, stderr: %s", code, stderr.String())
+	}
+	files, err := filepath.Glob(filepath.Join(dir, "example.com-*.md"))
+	if err != nil || len(files) != 1 {
+		t.Fatalf("got files %v (%v), want one example.com report", files, err)
+	}
+	content, err := os.ReadFile(files[0])
+	if err != nil || !strings.HasPrefix(string(content), "# explain-domain: example.com") {
+		t.Errorf("report starts %q, want the markdown title", content)
+	}
+	if !strings.Contains(stderr.String(), "saved report to "+files[0]) {
+		t.Errorf("stderr = %q, want it to say where the report went", stderr.String())
+	}
+	if !strings.Contains(stdout.String(), "explain-domain: example.com") {
+		t.Errorf("--out should still print the normal output, got %q", stdout.String())
 	}
 }

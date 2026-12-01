@@ -57,6 +57,8 @@ You can pass a domain or a URL (`https://www.example.com/page` works too).
 | Flag | |
 |---|---|
 | `--explain` | explain what each check is and what its result means |
+| `--json` | print machine-readable JSON instead of text |
+| `--out <dir>` | also save a full markdown report in that folder, e.g. `--out results` |
 | `--timeout` | time limit for each check (default 15s) |
 
 ## Passive lookups only

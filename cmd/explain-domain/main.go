@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"time"
 
 	"github.com/ellenmatthews/explain-domain/internal/check"
@@ -28,6 +29,8 @@ and explains what each result means.
 Examples:
   explain-domain example.com
   explain-domain example.com --explain
+  explain-domain example.com --json
+  explain-domain example.com --out results
 
 Flags:
 `
@@ -71,6 +74,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, newChecks
 	}
 	timeout := fs.Duration("timeout", 15*time.Second, "time limit for each check")
 	explainFlag := fs.Bool("explain", false, "explain what each check is and what its result means")
+	jsonFlag := fs.Bool("json", false, "print machine-readable JSON instead of text")
+	outDir := fs.String("out", "", "also save a markdown report in this `directory`")
 
 	input, err := parseArgs(fs, args)
 	if err != nil {
@@ -94,15 +99,50 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, newChecks
 	}
 	results := check.RunAll(ctx, checks, d, *timeout)
 
-	render := report.Compact
-	if *explainFlag {
-		render = report.Text
+	sum := summary.Build(d, results)
+	now := time.Now()
+
+	var werr error
+	switch {
+	case *jsonFlag:
+		werr = report.JSON(stdout, d, results, sum, now)
+	case *explainFlag:
+		werr = report.Text(stdout, d, results, sum)
+	default:
+		werr = report.Compact(stdout, d, results, sum)
 	}
-	if err := render(stdout, d, results, summary.Build(d, results)); err != nil {
-		fmt.Fprintf(stderr, "explain-domain: writing output: %v\n", err)
+	if werr != nil {
+		fmt.Fprintf(stderr, "explain-domain: writing output: %v\n", werr)
 		return 1
 	}
+
+	if *outDir != "" {
+		path, err := saveMarkdown(*outDir, d, results, sum, now)
+		if err != nil {
+			fmt.Fprintf(stderr, "explain-domain: saving report: %v\n", err)
+			return 1
+		}
+		fmt.Fprintf(stderr, "explain-domain: saved report to %s\n", path)
+	}
 	return 0
+}
+
+// saveMarkdown writes the markdown report to dir, named after the domain
+// and time so repeated runs don't overwrite each other.
+func saveMarkdown(dir string, d target.Domain, results []check.Result, sum []check.Finding, now time.Time) (string, error) {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "", err
+	}
+	path := filepath.Join(dir, fmt.Sprintf("%s-%s.md", d, now.Format("20060102-150405")))
+	f, err := os.Create(path)
+	if err != nil {
+		return "", err
+	}
+	if err := report.Markdown(f, d, results, sum, now); err != nil {
+		f.Close()
+		return "", err
+	}
+	return path, f.Close()
 }
 
 // parseArgs parses flags and the single domain argument.
