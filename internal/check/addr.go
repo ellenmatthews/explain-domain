@@ -2,6 +2,7 @@ package check
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/netip"
 	"slices"
@@ -39,12 +40,12 @@ func (c *Addr) Run(ctx context.Context, d target.Domain) Result {
 		fmt.Sprintf("dig AAAA %s +short", d),
 	}}
 
-	v4, err := c.addresses(ctx, d, dnsmessage.TypeA)
+	v4, err := lookupAddrs(ctx, c.dns, string(d), dnsmessage.TypeA)
 	if err != nil {
 		r.Status, r.Err = StatusError, err.Error()
 		return r
 	}
-	v6, err := c.addresses(ctx, d, dnsmessage.TypeAAAA)
+	v6, err := lookupAddrs(ctx, c.dns, string(d), dnsmessage.TypeAAAA)
 	if err != nil {
 		r.Status, r.Err = StatusError, err.Error()
 		return r
@@ -81,15 +82,18 @@ func (c *Addr) Run(ctx context.Context, d target.Domain) Result {
 	return r
 }
 
-// addresses returns the sorted addresses of type t for d. If d is an alias, the resolver follows the CNAME chain and the addresses belong to the
+// errNoDomain is returned when a name doesn't exist (NXDOMAIN).
+var errNoDomain = errors.New(explain.NoDomain)
+
+// lookupAddrs returns the sorted addresses of type t for name. If name is an alias, the resolver follows the CNAME chain and the addresses belong to the
 // final name, so every record of type t in the answer counts.
-func (c *Addr) addresses(ctx context.Context, d target.Domain, t dnsmessage.Type) ([]string, error) {
-	resp, err := c.dns.Lookup(ctx, string(d), t)
+func lookupAddrs(ctx context.Context, dns lookup.DNS, name string, t dnsmessage.Type) ([]string, error) {
+	resp, err := dns.Lookup(ctx, name, t)
 	if err != nil {
 		return nil, err
 	}
 	if resp.RCode == dnsmessage.RCodeNameError {
-		return nil, fmt.Errorf("%s: %s", d, explain.NoDomain)
+		return nil, fmt.Errorf("%s: %w", name, errNoDomain)
 	}
 	var addrs []string
 	for _, a := range resp.Answers {

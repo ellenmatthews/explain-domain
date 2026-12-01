@@ -33,6 +33,10 @@ var checks = map[string]Info{
 		Title: "DNSSEC (DS)",
 		About: "DNSSEC adds digital signatures to DNS records, so a resolver can check an answer really came from the domain's owner and wasn't forged. A DS record, published in the parent zone, links the domain's signing key into a chain of trust that runs up to the DNS root.",
 	},
+	"reverse": {
+		Title: "Reverse DNS (PTR)",
+		About: "Normal DNS maps a name to an address; reverse DNS goes the other way, finding the name for an address. The owner of the IP address block controls the answer, so it hints at who runs the server. Looking the name up again checks whether the two directions agree.",
+	},
 }
 
 // For returns the text for a check ID. Unknown IDs get the ID as the title,
@@ -138,3 +142,29 @@ func DNSSECUnsigned(zone string) string {
 }
 
 const DNSSECWeakDigest = "A DS record uses a SHA-1 digest, which is considered weak and is being phased out in favour of SHA-256."
+
+// Reverse DNS (reverse)
+
+const ReverseNoAddress = "no IPv4 address to look up"
+
+// ReverseNone is used when an address has no reverse name.
+func ReverseNone(addr string) string {
+	return fmt.Sprintf("%s has no reverse DNS name. This is common for cloud and CDN addresses, where the provider doesn't set one for each customer.", addr)
+}
+
+// ReverseConfirmed is used when the reverse name points back to the address.
+func ReverseConfirmed(addr, name string) string {
+	return fmt.Sprintf("%s points back to %s, so the forward and reverse records agree.", name, addr)
+}
+
+// ReverseMismatch is used when the reverse name doesn't point back.
+func ReverseMismatch(addr, name string) string {
+	return fmt.Sprintf("%s's reverse name is %s, but that name doesn't point back to it. This is often a leftover record from an address being reused.", addr, name)
+}
+
+// ReverseSameDomain is used when the reverse name is inside the domain itself.
+func ReverseSameDomain(domain string) string {
+	return fmt.Sprintf("The reverse name sits inside %s itself, which suggests the organisation runs the server, or the address block, itself.", domain)
+}
+
+const ReverseRecon = "Reverse names are public, so anyone can look them up. Names that describe a server's role or location give away information about the infrastructure."

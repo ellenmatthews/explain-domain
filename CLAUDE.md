@@ -106,3 +106,4 @@ constructor and does its own queries (e.g. PTR resolves the A record itself).
 - Compare nameserver addresses with the website's (same subnet or not)
 - TLS version, certificate issuer and expiry
 - Cookie flags (Secure, HttpOnly, SameSite)
+- Match reverse DNS names against providers.json (e.g. googleusercontent.com -> Google Cloud)
