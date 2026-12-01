@@ -128,47 +128,16 @@ WHOIS records often include people's names and phone numbers. The tool only read
 ## How it works
 
 ```mermaid
-flowchart LR
-    input["example.com<br/>or a URL"] --> normalise["Normalise<br/>strip scheme, path, port"]
-    normalise --> runner["Run every check at once,<br/>each with its own time limit"]
+flowchart TD
+    input["example.com or a URL"] --> runner["Normalise it, then run every check at once,<br/>each with its own time limit"]
 
-    subgraph checks["Checks"]
-        direction TB
-        ns["Nameservers"]
-        addr["Addresses"]
-        cname["Aliases"]
-        dnssec["DNSSEC"]
-        rev["Reverse DNS"]
-        http["Web server"]
-        ipw["Address owner"]
-        dw["Registration"]
-        tr["Route"]
-    end
+    runner --> dns["DNS checks<br/>nameservers, addresses, aliases,<br/>DNSSEC, reverse DNS<br/><br/>asks your DNS resolver"]
+    runner --> whois["WHOIS checks<br/>address owner, registration<br/><br/>asks IANA, then<br/>the right registry"]
+    runner --> web["Web server<br/><br/>HEAD requests to the site,<br/>following redirects"]
+    runner --> route["Route<br/><br/>runs your system's<br/>traceroute"]
 
-    runner --> checks
-
-    subgraph outside["Public lookups"]
-        direction TB
-        resolver[("DNS resolver")]
-        whois[("WHOIS: IANA, then<br/>the right registry")]
-        site[("The website")]
-        routers[("Routers on the way,<br/>via traceroute")]
-    end
-
-    ns & addr & cname & dnssec & rev --> resolver
-    ipw & dw --> whois
-    http --> site
-    tr --> routers
-
-    providers[/"providers.json<br/>who runs each host"/] -.-> checks
-
-    checks --> summary["Summary<br/>combines the checks"]
-    checks --> output{"Output"}
-    summary --> output
-    output --> compact["Compact table<br/>(default)"]
-    output --> explain["--explain"]
-    output --> json["--json"]
-    output --> markdown["--out<br/>markdown report"]
+    dns & whois & web & route --> summary["Results, plus a summary<br/>combining what the checks found"]
+    summary --> output["Compact table by default,<br/>or --explain, --json, --out"]
 ```
 
 Each check runs on its own, so a slow or failing lookup never holds up the others. The checks compare hostnames and response headers against [`providers.json`](internal/providers/providers.json) to recognise CDNs, DNS providers and networks, and the summary then combines what several checks found, for example a bare domain that bypasses the CDN its `www` uses.
