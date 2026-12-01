@@ -49,6 +49,10 @@ var checks = map[string]Info{
 		Title: "Registration (domain WHOIS)",
 		About: "The domain's registration record: which registrar it was registered through, when it was created and when it's due for renewal, which locks protect it from being changed or transferred, and whether the owner's contact details are public. This is about the name itself, not the network the site runs on.",
 	},
+	"traceroute": {
+		Title: "Route (traceroute)",
+		About: "Shows the path packets take from this machine to the server, one router at a time. Each probe is sent with a hop limit (TTL) one higher than the last; the router where it runs out sends back an ICMP \"time exceeded\" message, revealing itself. Router names often show which network they belong to.",
+	},
 }
 
 // For returns the text for a check ID. Unknown IDs get the ID as the title,
@@ -318,3 +322,41 @@ const DomainContactsHidden = "The registry doesn't publish the registrant's cont
 func DomainIncomplete(server, err string) string {
 	return fmt.Sprintf("%s didn't answer (%s), so these details come from the registry only. Since 2025 registrars don't have to run WHOIS at all, so this is increasingly common.", server, err)
 }
+
+// Route (traceroute)
+
+const TraceNotInstalled = "traceroute isn't installed. On Debian or Ubuntu: sudo apt install traceroute"
+
+const TraceNeedsPermission = "traceroute needs extra permissions on this system (try running it as root, or install the standard traceroute package)"
+
+// TracePath summarises which networks the route passes through.
+func TracePath(path string, hops int, reached bool) string {
+	if reached {
+		return fmt.Sprintf("The route passes through: %s, reaching the server in %d hops.", path, hops)
+	}
+	return fmt.Sprintf("The route passes through: %s, over %d hops.", path, hops)
+}
+
+// TraceFiltered is used when the last hops before the server don't reply.
+func TraceFiltered(n int) string {
+	what := fmt.Sprintf("The last %d hops didn't reply", n)
+	if n == 1 {
+		what = "The last hop didn't reply"
+	}
+	return what + ". That usually means a firewall near the destination drops traceroute probes or the ICMP replies, so outsiders can't map the network behind it. It doesn't mean the site is down."
+}
+
+// TraceSilent is used when routers part-way along don't reply.
+func TraceSilent(n int) string {
+	what := fmt.Sprintf("%d routers along the way didn't reply", n)
+	if n == 1 {
+		what = "One router along the way didn't reply"
+	}
+	return what + " (shown as *). Routers often ignore or rate-limit traceroute probes as a low priority; it doesn't mean anything is broken."
+}
+
+const TraceHopLimit = "The trace stopped at the hop limit before reaching the server, so the full route isn't shown."
+
+const TraceStopped = "The trace hit its time limit, so only the hops found so far are shown."
+
+const TraceRouterNames = "Router names along the route are public, and often describe a router's location and role (such as a city or \"core\"). That helps an attacker map the networks in front of a site."

@@ -60,7 +60,7 @@ You can pass a domain or a URL (`https://www.example.com/page` works too).
 
 ## Passive lookups only
 
-It only makes normal, public requests: DNS queries, WHOIS lookups, HEAD requests to the website's home page, and (soon) a traceroute. No port scanning, subdomain guessing or vulnerability probing.
+It only makes normal, public requests: DNS queries, WHOIS lookups, HEAD requests to the website's home page, and a traceroute using your system's `traceroute` command. No port scanning, subdomain guessing or vulnerability probing.
 
 WHOIS records often include people's names and phone numbers. The tool only reads the few fields it needs, and reports whether contact details are public or redacted without ever showing or storing them.
 
