@@ -1,0 +1,17 @@
+[
+  {"name": "Cloudflare", "role": "DNS", "hostnames": ["ns.cloudflare.com"]},
+  {"name": "Cloudflare", "role": "CDN", "hostnames": ["cloudflare.net"]},
+  {"name": "Fastly", "role": "CDN", "hostnames": ["fastly.net", "fastlylb.net"]},
+  {"name": "Akamai", "role": "DNS", "hostnames": ["akam.net"]},
+  {"name": "Akamai", "role": "CDN", "hostnames": ["akamai.net", "akamaiedge.net"]},
+  {"name": "Amazon Route 53", "role": "DNS", "hostnames": ["awsdns-*.com", "awsdns-*.net", "awsdns-*.org", "awsdns-*.co.uk"]},
+  {"name": "Azure DNS", "role": "DNS", "hostnames": ["azure-dns.com", "azure-dns.net", "azure-dns.org", "azure-dns.info"]},
+  {"name": "Google Cloud DNS", "role": "DNS", "hostnames": ["googledomains.com"]},
+  {"name": "Google Cloud", "role": "Hosting", "hostnames": ["googleusercontent.com"]},
+  {"name": "NS1", "role": "DNS", "hostnames": ["nsone.net"]},
+  {"name": "UltraDNS", "role": "DNS", "hostnames": ["ultradns.com", "ultradns.net", "ultradns.org", "ultradns.biz", "ultradns.info"]},
+  {"name": "Oracle Dyn", "role": "DNS", "hostnames": ["dynect.net"]},
+  {"name": "GoDaddy", "role": "DNS", "hostnames": ["domaincontrol.com"]},
+  {"name": "Jisc", "role": "Network", "hostnames": ["ja.net"]},
+  {"name": "Level3", "role": "Network", "hostnames": ["level3.net"]}
+]
