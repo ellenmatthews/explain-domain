@@ -20,7 +20,8 @@ Meaning
 
 ── Traceroute ──────────────────────────────────────────────
 What it is
-  The route packets take from this machine to the server, one router at a time.
+  The route packets take from this machine to the server, one router at a
+  time.
 
   Example usage:
     traceroute -m 20 example.com

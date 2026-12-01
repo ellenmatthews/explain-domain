@@ -12,7 +12,10 @@ import (
 	"github.com/ellenmatthews/explain-domain/internal/target"
 )
 
-const ruleWidth = 60
+const (
+	ruleWidth = 60 // width of the section heading lines
+	wrapWidth = 76 // prose wraps to fit an 80-column terminal
+)
 
 // Text writes a readable terminal report: one section per check, each with
 // "What it is", "Result" and "Meaning".
@@ -26,7 +29,7 @@ func Text(w io.Writer, d target.Domain, results []check.Result) error {
 		if len(r.Findings) > 0 {
 			ew.printf("\nMeaning\n")
 			for _, f := range r.Findings {
-				ew.printf("  • %s%s\n", f.Text, conceptTag(f.Concept))
+				ew.printf("%s\n", wrap(f.Text+conceptTag(f.Concept), "  • ", "    "))
 			}
 		}
 	}
@@ -39,7 +42,7 @@ func writeAbout(ew *errWriter, r check.Result) {
 	}
 	ew.printf("What it is\n")
 	if r.About != "" {
-		ew.printf("%s\n", indent(r.About))
+		ew.printf("%s\n", wrap(r.About, "  ", "  "))
 	}
 	if len(r.Commands) > 0 {
 		if r.About != "" {
@@ -85,8 +88,33 @@ func heading(title string) string {
 	return prefix + strings.Repeat("─", n)
 }
 
-func indent(s string) string {
-	return "  " + strings.ReplaceAll(s, "\n", "\n  ")
+// wrap word-wraps s to wrapWidth. The first line starts with first and the
+// rest with rest, so bullets get a hanging indent. Newlines in s are kept.
+func wrap(s, first, rest string) string {
+	var b strings.Builder
+	prefix := first
+	for i, para := range strings.Split(s, "\n") {
+		if i > 0 {
+			b.WriteString("\n")
+			prefix = rest
+		}
+		b.WriteString(prefix)
+		width := len([]rune(prefix))
+		for j, word := range strings.Fields(para) {
+			n := len([]rune(word))
+			if j > 0 && width+1+n > wrapWidth {
+				b.WriteString("\n" + rest)
+				width = len([]rune(rest))
+			} else if j > 0 {
+				b.WriteString(" ")
+				width++
+			}
+			b.WriteString(word)
+			width += n
+		}
+		prefix = rest
+	}
+	return b.String()
 }
 
 func conceptTag(c check.Concept) string {

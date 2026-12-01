@@ -75,3 +75,24 @@ func compareWithFile(t *testing.T, name, got string) {
 		t.Errorf("output doesn't match %s\n--- got ---\n%s\n--- want ---\n%s", path, got, want)
 	}
 }
+
+func TestWrap(t *testing.T) {
+	long := strings.Repeat("word ", 30)
+	for _, line := range strings.Split(wrap(long, "  • ", "    "), "\n") {
+		if n := len([]rune(line)); n > wrapWidth {
+			t.Errorf("line is %d characters, want at most %d: %q", n, wrapWidth, line)
+		}
+	}
+	tests := []struct {
+		in, want string
+	}{
+		{"short", "  • short"},
+		{"first\nsecond", "  • first\n    second"},
+		{strings.Repeat("x", 100), "  • " + strings.Repeat("x", 100)}, // a word too long to wrap is left whole
+	}
+	for _, tt := range tests {
+		if got := wrap(tt.in, "  • ", "    "); got != tt.want {
+			t.Errorf("wrap(%q) = %q, want %q", tt.in, got, tt.want)
+		}
+	}
+}
