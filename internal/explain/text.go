@@ -45,6 +45,10 @@ var checks = map[string]Info{
 		Title: "Address owner (IP WHOIS)",
 		About: "Regional registries (ARIN, RIPE NCC, APNIC and others) record who each block of IP addresses is assigned to. Asking IANA first and following its referrals finds the registry responsible, which says who holds the block containing the domain's address and which network routes it.",
 	},
+	"domainwhois": {
+		Title: "Registration (domain WHOIS)",
+		About: "The domain's registration record: which registrar it was registered through, when it was created and when it's due for renewal, which locks protect it from being changed or transferred, and whether the owner's contact details are public. This is about the name itself, not the network the site runs on.",
+	},
 }
 
 // For returns the text for a check ID. Unknown IDs get the ID as the title,
@@ -264,3 +268,53 @@ func IPWhoisIncomplete(server, err string) string {
 }
 
 const IPWhoisRecon = "Address registration records are public and often list technical and abuse contacts for the people who run the network, which helps map an organisation's infrastructure. This tool doesn't keep those contact details."
+
+// Registration (domainwhois)
+
+const DomainWhoisNothing = "no registration details found over WHOIS"
+
+// DomainRegistered says when and where the domain was registered. created
+// is usually a date, but some registries say e.g. "before Aug-1996".
+func DomainRegistered(registrar, created string) string {
+	when := "on " + created
+	if strings.HasPrefix(created, "before ") {
+		when = created
+	}
+	switch {
+	case registrar != "" && created != "":
+		return fmt.Sprintf("The domain was registered %s, through %s.", when, registrar)
+	case registrar != "":
+		return fmt.Sprintf("The domain is registered through %s.", registrar)
+	default:
+		return fmt.Sprintf("The domain was registered %s.", when)
+	}
+}
+
+// DomainExpiringSoon is used when renewal is due within a couple of months.
+func DomainExpiringSoon(date string, days int) string {
+	return fmt.Sprintf("The registration is due for renewal on %s, in %d days. If it lapses, the domain stops working and someone else could register it.", date, days)
+}
+
+// DomainExpired is used when the expiry date has passed.
+func DomainExpired(date string) string {
+	return fmt.Sprintf("The expiry date (%s) has passed. The domain may be in a grace period before it's released for anyone to register.", date)
+}
+
+const DomainTransferLock = "The domain is locked against transfer, so it can't be moved to another registrar (a common way to hijack a domain) without the owner unlocking it first."
+
+const DomainRegistryLock = "It also has registry-level locks (statuses starting with \"server\"), an extra layer usually reserved for high-value domains, where changes need manual checks at the registry."
+
+const DomainNoLock = "The domain has no transfer lock, so it could be moved to another registrar with just the transfer code. Most registrars turn this lock on by default."
+
+const DomainContactsPublic = "The registration publicly lists named contact details (a person's name, address, phone or email). Details like these help an attacker doing reconnaissance, for example to write targeted phishing emails. This tool doesn't show them."
+
+const DomainContactsOrg = "The registration names the organisation and gives contact email addresses, but no individual's name, phone number or address. Even a role email address gives an attacker somewhere to send phishing."
+
+const DomainContactsRedacted = "Contact details are redacted, as most registrars now do under GDPR, so the registration reveals little about the people behind the domain."
+
+const DomainContactsHidden = "The registry doesn't publish the registrant's contact details at all."
+
+// DomainIncomplete is used when a later WHOIS server didn't answer.
+func DomainIncomplete(server, err string) string {
+	return fmt.Sprintf("%s didn't answer (%s), so these details come from the registry only. Since 2025 registrars don't have to run WHOIS at all, so this is increasingly common.", server, err)
+}

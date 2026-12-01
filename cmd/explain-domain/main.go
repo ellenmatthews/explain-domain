@@ -43,6 +43,7 @@ func realChecks() ([]check.Check, error) {
 		return nil, err
 	}
 	dns := lookup.NewDNSClient(resolver)
+	whois := lookup.NewWHOISClient()
 	p := providers.Default()
 	return []check.Check{
 		check.NewNS(dns, p),
@@ -51,7 +52,8 @@ func realChecks() ([]check.Check, error) {
 		check.NewDNSSEC(dns),
 		check.NewReverse(dns),
 		check.NewHTTP(lookup.NewHTTPClient(), p),
-		check.NewIPWhois(dns, lookup.NewWHOISClient()),
+		check.NewIPWhois(dns, whois),
+		check.NewDomainWhois(whois),
 	}, nil
 }
 
