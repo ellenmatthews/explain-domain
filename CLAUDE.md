@@ -109,3 +109,4 @@ constructor and does its own queries (e.g. PTR resolves the A record itself).
 - Cookie flags (Secure, HttpOnly, SameSite)
 - Match reverse DNS names against providers.json (e.g. googleusercontent.com -> Google Cloud)
 - RDAP fallback for domain WHOIS when port 43 gives nothing (e.g. registrars that have turned WHOIS off)
+- Tag v0.1.0 as a GitHub release once --json/--out are done, with GoReleaser (GitHub Action) attaching macOS and Linux binaries
