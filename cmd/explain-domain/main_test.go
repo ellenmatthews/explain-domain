@@ -4,7 +4,11 @@ import (
 	"context"
 	"strings"
 	"testing"
+
+	"github.com/ellenmatthews/explain-domain/internal/check"
 )
+
+func noChecks() ([]check.Check, error) { return nil, nil }
 
 func TestRun(t *testing.T) {
 	tests := []struct {
@@ -26,7 +30,7 @@ func TestRun(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var stdout, stderr strings.Builder
-			code := run(context.Background(), tt.args, &stdout, &stderr)
+			code := run(context.Background(), tt.args, &stdout, &stderr, noChecks)
 			if code != tt.wantCode {
 				t.Errorf("exit code = %d, want %d (stderr: %s)", code, tt.wantCode, stderr.String())
 			}

@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/ellenmatthews/explain-domain/internal/check"
+	"github.com/ellenmatthews/explain-domain/internal/lookup"
+	"github.com/ellenmatthews/explain-domain/internal/providers"
 	"github.com/ellenmatthews/explain-domain/internal/report"
 	"github.com/ellenmatthews/explain-domain/internal/target"
 )
@@ -31,10 +33,25 @@ Flags:
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
-	os.Exit(run(ctx, os.Args[1:], os.Stdout, os.Stderr))
+	os.Exit(run(ctx, os.Args[1:], os.Stdout, os.Stderr, realChecks))
 }
 
-func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+// realChecks builds the checks with real network lookups.
+func realChecks() ([]check.Check, error) {
+	resolver, err := lookup.SystemResolver()
+	if err != nil {
+		return nil, err
+	}
+	dns := lookup.NewDNSClient(resolver)
+	p := providers.Default()
+	return []check.Check{
+		check.NewNS(dns, p),
+	}, nil
+}
+
+// run is main without the process exit, so tests can call it. newChecks
+// builds the checks to run; tests pass stubs so they never touch the network.
+func run(ctx context.Context, args []string, stdout, stderr io.Writer, newChecks func() ([]check.Check, error)) int {
 	fs := flag.NewFlagSet("explain-domain", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fs.Usage = func() {
@@ -58,7 +75,11 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 
-	var checks []check.Check // added one at a time as each check is built
+	checks, err := newChecks()
+	if err != nil {
+		fmt.Fprintf(stderr, "explain-domain: %v\n", err)
+		return 1
+	}
 	results := check.RunAll(ctx, checks, d, *timeout)
 
 	if err := report.Text(stdout, d, results); err != nil {
