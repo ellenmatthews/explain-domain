@@ -77,9 +77,10 @@ constructor and does its own queries (e.g. PTR resolves the A record itself).
   nameservers by registrable domain, `idna` for normalisation).
 - WHOIS is a native port-43 client with an explicit referral chain
   (`refer:`, `whois:`, `Registrar WHOIS Server:`, `ReferralServer:`, `ResourceLink:`),
-  a depth limit and loop detection. A small embedded override table covers TLDs
-  where IANA gives no referral (e.g. `.uk`). Domain RDAP is the fallback when
-  WHOIS returns nothing useful.
+  a depth limit and loop detection. A small override table covers TLDs where
+  IANA gives no referral (`.ac.uk`/`.gov.uk` -> Jisc, other `.uk` -> Nominet).
+  RIPE-style registries are queried with `-r` so contact objects are never
+  returned. An RDAP fallback is on the Later list.
 - Traceroute calls the system `traceroute` with a max-hop limit. The parser
   handles macOS and Linux output, and `* * *` means a hop didn't respond, not that
   the check failed.
@@ -107,3 +108,4 @@ constructor and does its own queries (e.g. PTR resolves the A record itself).
 - TLS version, certificate issuer and expiry
 - Cookie flags (Secure, HttpOnly, SameSite)
 - Match reverse DNS names against providers.json (e.g. googleusercontent.com -> Google Cloud)
+- RDAP fallback for domain WHOIS when port 43 gives nothing (e.g. registrars that have turned WHOIS off)
