@@ -1,6 +1,8 @@
 package providers
 
 import (
+	"net/http"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -63,7 +65,8 @@ func TestParseRejectsBadEntries(t *testing.T) {
 	}{
 		{"not JSON", `{`, "unexpected end"},
 		{"missing role", `[{"name": "X", "hostnames": ["example.net"]}]`, "name and role are required"},
-		{"no hostnames", `[{"name": "X", "role": "DNS"}]`, "at least one hostname"},
+		{"no patterns", `[{"name": "X", "role": "DNS"}]`, "at least one hostname or header"},
+		{"header without a name", `[{"name": "X", "role": "CDN", "headers": [": cache-*"]}]`, "needs a header name"},
 		{"uppercase", `[{"name": "X", "role": "DNS", "hostnames": ["Example.net"]}]`, "lowercase"},
 		{"leading dot", `[{"name": "X", "role": "DNS", "hostnames": [".example.net"]}]`, "leading or trailing dot"},
 		{"empty label", `[{"name": "X", "role": "DNS", "hostnames": ["example..net"]}]`, "empty label"},
@@ -76,5 +79,57 @@ func TestParseRejectsBadEntries(t *testing.T) {
 				t.Errorf("error = %v, want it to contain %q", err, tt.wantErr)
 			}
 		})
+	}
+}
+
+func TestMatchHeaders(t *testing.T) {
+	s := Default()
+	tests := []struct {
+		name   string
+		header http.Header
+		want   []string // "Name (Role)"
+	}{
+		{"Cloudflare by header presence", http.Header{"Cf-Ray": {"0123456789abcdef-LHR"}}, []string{"Cloudflare (CDN)"}},
+		{"Fastly by value prefix", http.Header{"X-Served-By": {"cache-lhr-example1-LHR"}}, []string{"Fastly (CDN)"}},
+		{"value is case-insensitive", http.Header{"Server": {"BigIP"}}, []string{"F5 BIG-IP (Load balancer)"}},
+		{"several providers in one response", http.Header{
+			"Via":         {"HTTP/2 edgeproxy, 1.1 google, 1.1 varnish"},
+			"X-Served-By": {"cache-man-example1-MAN"},
+		}, []string{"Fastly (CDN)", "Google Cloud (Load balancer)"}},
+		{"value must match", http.Header{"X-Served-By": {"web01"}}, nil},
+		{"nothing known", http.Header{"Server": {"nginx/1.25.3"}}, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var got []string
+			for _, p := range s.MatchHeaders(tt.header) {
+				got = append(got, p.Name+" ("+p.Role+")")
+			}
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("MatchHeaders = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestGlobMatch(t *testing.T) {
+	tests := []struct {
+		pattern, s string
+		want       bool
+	}{
+		{"nginx", "nginx", true},
+		{"nginx", "nginx/1.25", false},
+		{"nginx*", "nginx/1.25", true},
+		{"*1.1 google*", "http/2 edgeproxy, 1.1 google, 1.1 varnish", true},
+		{"*google", "1.1 google", true},
+		{"*google", "1.1 google, 1.1 varnish", false},
+		{"a*b*c", "a-x-b-y-c", true},
+		{"a*b*c", "a-x-c-y-b", false},
+		{"*", "", true},
+	}
+	for _, tt := range tests {
+		if got := globMatch(tt.pattern, tt.s); got != tt.want {
+			t.Errorf("globMatch(%q, %q) = %v, want %v", tt.pattern, tt.s, got, tt.want)
+		}
 	}
 }
