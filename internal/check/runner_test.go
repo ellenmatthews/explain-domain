@@ -88,3 +88,23 @@ func TestRunAllCancelled(t *testing.T) {
 		t.Errorf("got status %q error %q, want error \"cancelled\"", r.Status, r.Err)
 	}
 }
+
+// slowCheck asks for a longer time limit than the runner's default.
+type slowCheck struct{ fakeCheck }
+
+func (slowCheck) Timeout() time.Duration { return 200 * time.Millisecond }
+
+func TestRunAllHonoursLongerTimeout(t *testing.T) {
+	c := slowCheck{fakeCheck{"slow", func(ctx context.Context, d target.Domain) Result {
+		select {
+		case <-time.After(50 * time.Millisecond):
+			return Result{Status: StatusOK}
+		case <-ctx.Done():
+			return Result{Status: StatusError, Err: "gave up"}
+		}
+	}}}
+	r := RunAll(context.Background(), []Check{c}, "example.com", 10*time.Millisecond)[0]
+	if r.Status != StatusOK {
+		t.Errorf("status %q error %q, want ok: the check's own longer timeout should apply", r.Status, r.Err)
+	}
+}

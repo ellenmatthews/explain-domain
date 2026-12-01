@@ -24,7 +24,16 @@ func RunAll(ctx context.Context, checks []Check, d target.Domain, timeout time.D
 	return results
 }
 
+// Timeouter is implemented by checks that need longer than the usual time
+// limit, such as traceroute, which waits on each hop in turn.
+type Timeouter interface {
+	Timeout() time.Duration
+}
+
 func runOne(ctx context.Context, c Check, d target.Domain, timeout time.Duration) Result {
+	if t, ok := c.(Timeouter); ok && t.Timeout() > timeout {
+		timeout = t.Timeout()
+	}
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
