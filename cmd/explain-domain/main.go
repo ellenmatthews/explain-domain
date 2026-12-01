@@ -50,6 +50,7 @@ func realChecks() ([]check.Check, error) {
 		check.NewCNAME(dns, p),
 		check.NewDNSSEC(dns),
 		check.NewReverse(dns),
+		check.NewHTTP(lookup.NewHTTPClient(), p),
 	}, nil
 }
 

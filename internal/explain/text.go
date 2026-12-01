@@ -37,6 +37,10 @@ var checks = map[string]Info{
 		Title: "Reverse DNS (PTR)",
 		About: "Normal DNS maps a name to an address; reverse DNS goes the other way, finding the name for an address. The owner of the IP address block controls the answer, so it hints at who runs the server. Looking the name up again checks whether the two directions agree.",
 	},
+	"http": {
+		Title: "Web server (HTTP)",
+		About: "Asks the web server for just the headers of the home page, following any redirects. The headers show where visitors end up, what sits in front of the server (a CDN or load balancer), and which browser security protections the site turns on.",
+	},
 }
 
 // For returns the text for a check ID. Unknown IDs get the ID as the title,
@@ -168,3 +172,60 @@ func ReverseSameDomain(domain string) string {
 }
 
 const ReverseRecon = "Reverse names are public, so anyone can look them up. Names that describe a server's role or location give away information about the infrastructure."
+
+// Web server (http)
+
+// HTTPRedirects describes where a starting URL ends up.
+func HTTPRedirects(start, final string, hops int, permanent bool) string {
+	kind := "temporary"
+	if permanent {
+		kind = "permanent"
+	}
+	plural := "s"
+	if hops == 1 {
+		plural = ""
+	}
+	return fmt.Sprintf("%s ends up at %s after %d %s redirect%s.", start, final, hops, kind, plural)
+}
+
+// HTTPFailed is used when a starting URL couldn't be fetched at all.
+func HTTPFailed(start, err string) string {
+	return fmt.Sprintf("%s couldn't be reached (%s), so visitors using that address won't get a page.", start, err)
+}
+
+// HTTPDowngrade is used when a redirect leads from HTTPS to plain HTTP.
+func HTTPDowngrade(url string) string {
+	return fmt.Sprintf("A redirect leads to %s, which is plain HTTP. Anything sent from there onwards isn't encrypted and can be read or changed in transit.", url)
+}
+
+// HTTPCDN is used when a response came through a CDN.
+func HTTPCDN(provider string) string {
+	return fmt.Sprintf("Responses come through %s's CDN, whose headers reveal little about the server behind it.", provider)
+}
+
+// HTTPBanner is used when a Server header names the software in use.
+func HTTPBanner(value string, version bool) string {
+	if version {
+		return fmt.Sprintf("The Server header (%q) names the software and its version, which tells an attacker exactly which known vulnerabilities to look up.", value)
+	}
+	return fmt.Sprintf("The Server header (%q) names the software or device in use, which helps an attacker narrow down what to look up vulnerabilities for.", value)
+}
+
+// HTTPHSTS is used when the final page sends Strict-Transport-Security.
+func HTTPHSTS(url string, days int, preload bool) string {
+	msg := fmt.Sprintf("%s sends HSTS, so browsers that have visited will only use HTTPS for it for the next %d days. That stops an attacker downgrading them to plain HTTP to read their traffic.", url, days)
+	if preload {
+		msg += " It also asks to be on browsers' built-in preload list, which protects even the first visit."
+	}
+	return msg
+}
+
+// HTTPNoHSTS is used when the final page doesn't send HSTS.
+func HTTPNoHSTS(url string) string {
+	return fmt.Sprintf("%s doesn't send HSTS, so a browser could be tricked into using plain HTTP, where traffic can be read, before reaching the HTTPS site.", url)
+}
+
+// HTTPMissingHeaders lists browser protections the final page doesn't turn on.
+func HTTPMissingHeaders(url string, missing []string) string {
+	return fmt.Sprintf("%s doesn't send %s. These headers turn on browser protections (against clickjacking, content-type sniffing and injected scripts); not sending them isn't a weakness on its own.", url, strings.Join(missing, ", "))
+}

@@ -51,10 +51,7 @@ type NameSetup struct {
 
 // Run implements Check. If the input starts with www., the bare domain is the rest of it, so www.example.com compares example.com with itself.
 func (c *CNAME) Run(ctx context.Context, d target.Domain) Result {
-	bare, www := string(d), string(d.WWW())
-	if rest, ok := strings.CutPrefix(bare, "www."); ok {
-		bare, www = rest, string(d)
-	}
+	bare, www := bareAndWWW(d)
 	r := Result{Commands: []string{
 		fmt.Sprintf("dig CNAME %s +short", bare),
 		fmt.Sprintf("dig CNAME %s +short", www),
@@ -168,4 +165,12 @@ func setupSummary(s NameSetup) string {
 func isRegistrable(name string) bool {
 	d, err := publicsuffix.EffectiveTLDPlusOne(name)
 	return err == nil && d == name
+}
+
+// bareAndWWW returns the bare and www forms of d. If d already starts with www., the bare domain is the rest of it.
+func bareAndWWW(d target.Domain) (bare, www string) {
+	if rest, ok := strings.CutPrefix(string(d), "www."); ok {
+		return rest, string(d)
+	}
+	return string(d), string(d.WWW())
 }
