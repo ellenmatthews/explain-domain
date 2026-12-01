@@ -119,7 +119,7 @@ func (c *NS) findZone(ctx context.Context, d target.Domain) (string, []string, e
 			return name, nil, err
 		}
 		if resp.RCode == dnsmessage.RCodeNameError {
-			return name, nil, fmt.Errorf("%s: %s", name, explain.NSNoDomain)
+			return name, nil, fmt.Errorf("%s: %s", name, explain.NoDomain)
 		}
 		var hosts []string
 		for _, a := range resp.Answers {

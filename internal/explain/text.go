@@ -21,6 +21,10 @@ var checks = map[string]Info{
 		Title: "Nameservers (NS)",
 		About: "The servers that hold the domain's official DNS records. Every lookup of the domain is answered by one of them, so if they all stop responding, the domain stops working. Running them on separate networks, or with separate organisations, means one outage can't take them all down.",
 	},
+	"addr": {
+		Title: "Addresses (A / AAAA)",
+		About: "A records give the IPv4 address a name points to, and AAAA records give the IPv6 address. This is where the domain actually lives: the address a browser connects to.",
+	},
 }
 
 // For returns the text for a check ID. Unknown IDs get the ID as the title,
@@ -32,9 +36,11 @@ func For(id string) Info {
 	return Info{Title: id}
 }
 
-// Nameservers (ns)
+// Shared
 
-const NSNoDomain = "the domain doesn't exist (NXDOMAIN)"
+const NoDomain = "the domain doesn't exist (NXDOMAIN)"
+
+// Nameservers (ns)
 
 const NSNoneFound = "no nameservers found for the domain or its parents"
 
@@ -54,4 +60,22 @@ func NSManyOperators(operators []string) string {
 // lookup moved up to the zone that does.
 func NSParentZone(domain, zone string) string {
 	return fmt.Sprintf("%s doesn't have its own nameservers; it's part of the %s zone, so these are %s's nameservers.", domain, zone, zone)
+}
+
+// Addresses (addr)
+
+const AddrNone = "The bare domain has no addresses, so it doesn't point at a server. The website may only be reachable at www."
+
+const AddrIPv4Only = "There's no IPv6 address, so the domain is only reachable over IPv4."
+
+const AddrDualStack = "The domain has both IPv4 and IPv6 addresses, so it can be reached over either."
+
+// AddrMultiple is used when there's more than one address of the same kind.
+func AddrMultiple(n int, kind string) string {
+	return fmt.Sprintf("There are %d %s addresses. Visitors are spread across them, and if one stops responding, clients can try another.", n, kind)
+}
+
+// AddrPrivate is used for addresses that can't be reached from the internet.
+func AddrPrivate(addr string) string {
+	return fmt.Sprintf("%s is a private address that can't be reached from the internet. Publishing it in public DNS reveals part of the internal network's layout.", addr)
 }

@@ -46,6 +46,7 @@ func realChecks() ([]check.Check, error) {
 	p := providers.Default()
 	return []check.Check{
 		check.NewNS(dns, p),
+		check.NewAddr(dns),
 	}, nil
 }
 
