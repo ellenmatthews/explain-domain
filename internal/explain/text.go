@@ -41,6 +41,10 @@ var checks = map[string]Info{
 		Title: "Web server (HTTP)",
 		About: "Asks the web server for just the headers of the home page, following any redirects. The headers show where visitors end up, what sits in front of the server (a CDN or load balancer), and which browser security protections the site turns on.",
 	},
+	"ipwhois": {
+		Title: "Address owner (IP WHOIS)",
+		About: "Regional registries (ARIN, RIPE NCC, APNIC and others) record who each block of IP addresses is assigned to. Asking IANA first and following its referrals finds the registry responsible, which says who holds the block containing the domain's address and which network routes it.",
+	},
 }
 
 // For returns the text for a check ID. Unknown IDs get the ID as the title,
@@ -229,3 +233,34 @@ func HTTPNoHSTS(url string) string {
 func HTTPMissingHeaders(url string, missing []string) string {
 	return fmt.Sprintf("%s doesn't send %s. These headers turn on browser protections (against clickjacking, content-type sniffing and injected scripts); not sending them isn't a weakness on its own.", url, strings.Join(missing, ", "))
 }
+
+// Address owner (ipwhois)
+
+const IPWhoisNoAddress = "no IPv4 address to look up"
+
+// IPWhoisHolder says which block the address is in and who holds it.
+func IPWhoisHolder(addr, block, holder string) string {
+	return fmt.Sprintf("%s is in the block %s, held by %s. If that's the organisation behind the domain, the site is served from its own network; if it's a cloud or hosting company, the site is hosted with them.", addr, block, holder)
+}
+
+// IPWhoisLegacy explains a referral chain that bounced between registries.
+func IPWhoisLegacy(chain string) string {
+	return fmt.Sprintf("The lookup was passed along %s. This is an older (legacy) block that was first handed out by one registry and later moved to another, which is why the answer bounced between them.", chain)
+}
+
+// IPWhoisReferred explains an ordinary referral chain.
+func IPWhoisReferred(chain string) string {
+	return fmt.Sprintf("The lookup was passed along %s: each registry hands the question to the one responsible for that part of the address space.", chain)
+}
+
+// IPWhoisOrigin explains the origin AS.
+func IPWhoisOrigin(as string) string {
+	return fmt.Sprintf("%s is the network that announces this block to the rest of the internet (using BGP), so traffic to the address is routed to it.", as)
+}
+
+// IPWhoisIncomplete is used when a later registry in the chain didn't answer.
+func IPWhoisIncomplete(server, err string) string {
+	return fmt.Sprintf("%s didn't answer (%s), so these details come from an earlier registry and may be less specific.", server, err)
+}
+
+const IPWhoisRecon = "Address registration records are public and often list technical and abuse contacts for the people who run the network, which helps map an organisation's infrastructure. This tool doesn't keep those contact details."
