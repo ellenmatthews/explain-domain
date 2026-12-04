@@ -29,8 +29,9 @@ Runs passive, public lookups (DNS, WHOIS, HTTP, traceroute) against a domain
 and explains what each result means.
 
 Give two or more domains to compare them: the checks run for each domain in
-turn, then a table lines up the key facts side by side. --json and --out
-work with one domain only for now.
+turn, then a table lines up the key facts side by side. Add --reports to
+print each domain's report before the table. --json and --out work with one
+domain only for now.
 
 Examples:
   explain-domain example.com
@@ -38,6 +39,7 @@ Examples:
   explain-domain example.com --json
   explain-domain example.com --out results
   explain-domain example.com example.net
+  explain-domain example.com example.net --reports --explain
 
 Flags:
 `
@@ -98,6 +100,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, newChecks
 	explainFlag := fs.Bool("explain", false, "explain what each check is and what its result means")
 	jsonFlag := fs.Bool("json", false, "print machine-readable JSON instead of text")
 	outDir := fs.String("out", "", "also save a markdown report in this `directory`")
+	reportsFlag := fs.Bool("reports", false, "when comparing, also print each domain's report before the table")
 	versionFlag := fs.Bool("version", false, "print the version and exit")
 
 	// --version works on its own, without a domain.
@@ -140,7 +143,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, newChecks
 		return 1
 	}
 	if len(domains) > 1 {
-		return compare(ctx, domains, checks, *timeout, stdout, stderr)
+		return compare(ctx, domains, checks, *timeout, *reportsFlag, *explainFlag, stdout, stderr)
 	}
 
 	d := domains[0]
@@ -150,13 +153,10 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, newChecks
 	now := time.Now()
 
 	var werr error
-	switch {
-	case *jsonFlag:
+	if *jsonFlag {
 		werr = report.JSON(stdout, d, results, sum, now)
-	case *explainFlag:
-		werr = report.Text(stdout, d, results, sum)
-	default:
-		werr = report.Compact(stdout, d, results, sum)
+	} else {
+		werr = writeReport(stdout, d, results, sum, *explainFlag)
 	}
 	if werr != nil {
 		fmt.Fprintf(stderr, "explain-domain: writing output: %v\n", werr)
@@ -174,13 +174,34 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, newChecks
 	return 0
 }
 
+// writeReport writes one domain's terminal report: the full version with
+// --explain, otherwise the compact one.
+func writeReport(w io.Writer, d target.Domain, results []check.Result, sum []check.Finding, explain bool) error {
+	if explain {
+		return report.Text(w, d, results, sum)
+	}
+	return report.Compact(w, d, results, sum)
+}
+
 // compare runs the checks for each domain in turn and prints the comparison
-// table.
-func compare(ctx context.Context, domains []target.Domain, checks []check.Check, timeout time.Duration, stdout, stderr io.Writer) int {
+// table. With reports, each domain's report is printed as soon as its checks
+// finish, then the table comes last.
+func compare(ctx context.Context, domains []target.Domain, checks []check.Check, timeout time.Duration, reports, explain bool, stdout, stderr io.Writer) int {
 	facts := make([]summary.Facts, 0, len(domains))
 	for _, d := range domains {
 		results := check.RunAll(ctx, checks, d, timeout)
-		facts = append(facts, summary.Gather(d, results))
+		f := summary.Gather(d, results)
+		facts = append(facts, f)
+		if reports {
+			err := writeReport(stdout, d, results, summary.Sentences(f), explain)
+			if err == nil {
+				_, err = fmt.Fprintln(stdout)
+			}
+			if err != nil {
+				fmt.Fprintf(stderr, "explain-domain: writing output: %v\n", err)
+				return 1
+			}
+		}
 	}
 	if err := report.Compare(stdout, facts); err != nil {
 		fmt.Fprintf(stderr, "explain-domain: writing output: %v\n", err)
