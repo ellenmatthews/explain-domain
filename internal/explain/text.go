@@ -495,6 +495,101 @@ func SummaryNotChecked(checks []string) string {
 	return fmt.Sprintf("Not checked: %s.", strings.Join(checks, "; "))
 }
 
+// Comparison
+
+const CompareTitle = "Comparison"
+
+// CompareNotChecked fills a cell whose check didn't succeed, so it's never
+// mistaken for "no".
+const CompareNotChecked = "not checked"
+
+// CompareNotListed fills a cell the check ran for but found no value.
+const CompareNotListed = "not listed"
+
+// Row labels for the comparison table, styled like the compact view's.
+const (
+	CompareRowDNS       = "DNS RUN BY"
+	CompareRowDNSSEC    = "DNSSEC"
+	CompareRowIPv6      = "IPV6"
+	CompareRowHosting   = "HOSTED BY"
+	CompareRowWWW       = "WWW"
+	CompareRowHTTPS     = "ENDS UP AT"
+	CompareRowHSTS      = "HSTS"
+	CompareRowRegistrar = "REGISTRAR"
+	CompareRowExpires   = "RENEWAL DUE"
+	CompareRowLocked    = "TRANSFER LOCK"
+	CompareRowContacts  = "CONTACTS"
+	CompareRowRoute     = "ROUTE"
+)
+
+func CompareSigned(signed bool) string {
+	if signed {
+		return "signed"
+	}
+	return "not signed"
+}
+
+func CompareIPv6(v6 bool) string {
+	if v6 {
+		return "yes"
+	}
+	return "no"
+}
+
+func CompareHosting(holder string, ownNetwork bool) string {
+	if ownNetwork {
+		return holder + " (own network)"
+	}
+	return holder
+}
+
+// CompareWWW describes how www relates to the bare domain. setup is one of
+// summary's WWWSetup values.
+func CompareWWW(setup, provider string, originExposed bool) string {
+	switch setup {
+	case "cdn":
+		if originExposed {
+			return provider + " CDN, bare domain bypasses it"
+		}
+		return provider + " CDN"
+	case "alias":
+		return "alias for the bare domain"
+	case "same":
+		return "same addresses as the bare domain"
+	case "different":
+		return "set up differently, no CDN"
+	case "missing":
+		return "www or the bare domain doesn't resolve"
+	}
+	return setup
+}
+
+func CompareHSTS(days int) string {
+	if days > 0 {
+		return fmt.Sprintf("%d days", days)
+	}
+	return "none"
+}
+
+func CompareLocked(locked bool) string {
+	if locked {
+		return "locked"
+	}
+	return "not locked"
+}
+
+// CompareRoute sums up a traceroute: hop count and the networks crossed.
+func CompareRoute(hops int, path []string, reached bool) string {
+	s := fmt.Sprintf("%d hops", hops)
+	if len(path) > 0 {
+		s += ": " + strings.Join(path, " → ")
+	}
+	if !reached {
+		s += " (didn't reach the server)"
+	}
+	return s
+}
+
 // joinAnd joins items as "a", "a and b" or "a, b and c".
 func joinAnd(items []string) string {
 	switch len(items) {
