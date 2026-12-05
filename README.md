@@ -133,19 +133,21 @@ The checks run for each domain in turn, then you get a table of the key facts. A
 ```
 COMPARISON
 
-               example.com                                        example.net
-DNS RUN BY     example.com, example.net                           Example DNS
-DNSSEC         not signed                                         signed
-IPV6           yes                                                not checked
-HOSTED BY      Example Org (own network)                          not checked
-WWW            Cloudflare CDN, bare domain bypasses it            alias for the bare domain
-ENDS UP AT     https://www.example.com/                           https://example.net/
-HSTS           182 days                                           none
-REGISTRAR      Example Registrar Ltd                              not listed
-RENEWAL DUE    2027-01-31                                         not listed
-TRANSFER LOCK  locked                                             not locked
-CONTACTS       redacted                                           not shown
-ROUTE          9 hops: private network → AS64500 Example Transit  not checked
+               example.com                  example.net
+DNS RUN BY     example.com, example.net     Example DNS
+DNSSEC         not signed                   signed
+IPV6           yes                          not checked
+HOSTED BY      Example Org (own network)    not checked
+WWW            Cloudflare CDN, bare domain  alias for the bare domain
+               bypasses it
+ENDS UP AT     https://www.example.com/     https://example.net/
+HSTS           182 days                     none
+REGISTRAR      Example Registrar Ltd        not listed
+RENEWAL DUE    2027-01-31                   not listed
+TRANSFER LOCK  locked                       not locked
+CONTACTS       redacted                     not shown
+ROUTE          9 hops: private network →    not checked
+               AS64500 Example Transit
 ```
 
 "Not checked" means that check didn't work for that domain, so it's not the same as "no". Add `--reports` to see each domain's full report before the table. `--json` and `--out` only work with one domain for now.

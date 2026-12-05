@@ -1,6 +1,7 @@
 package report
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -46,6 +47,32 @@ func TestCompare(t *testing.T) {
 	compareWithFile(t, "compare_output.txt", b.String())
 }
 
+func TestWrapCell(t *testing.T) {
+	tests := []struct {
+		name string
+		s    string
+		want []string
+	}{
+		{"fits", "not checked", []string{"not checked"}},
+		{"empty", "", []string{""}},
+		{"wraps between words", "20 hops: private network → example.net → Example Transit", []string{
+			"20 hops: private network →",
+			"example.net → Example Transit",
+		}},
+		{"long word on its own line", "https://www.example.com/a-very-long-path/ ok", []string{
+			"https://www.example.com/a-very-long-path/",
+			"ok",
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := wrapCell(tt.s, 32); !slices.Equal(got, tt.want) {
+				t.Errorf("wrapCell(%q) = %q, want %q", tt.s, got, tt.want)
+			}
+		})
+	}
+}
+
 func TestCompareWWW(t *testing.T) {
 	tests := []struct {
 		name string
@@ -61,13 +88,22 @@ func TestCompareWWW(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			var b strings.Builder
-			if err := Compare(&b, []summary.Facts{{Domain: "example.com", WWW: &tt.www}}); err != nil {
-				t.Fatal(err)
-			}
-			if !strings.Contains(b.String(), "WWW            "+tt.want+"\n") {
-				t.Errorf("www row missing %q in:\n%s", tt.want, b.String())
+			got := rowValue(t, "WWW", summary.Facts{Domain: "example.com", WWW: &tt.www})
+			if got != tt.want {
+				t.Errorf("www = %q, want %q", got, tt.want)
 			}
 		})
 	}
+}
+
+// rowValue returns the unwrapped cell for one row of the table.
+func rowValue(t *testing.T, label string, f summary.Facts) string {
+	t.Helper()
+	for _, row := range compareRows {
+		if row.label == label {
+			return row.value(f)
+		}
+	}
+	t.Fatalf("no row labelled %q", label)
+	return ""
 }

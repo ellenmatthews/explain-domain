@@ -9,31 +9,81 @@ import (
 	"github.com/ellenmatthews/explain-domain/internal/summary"
 )
 
+// compareCellWidth is the widest a value gets before it wraps onto another
+// line in its column. It keeps a table of three domains inside a 120-column
+// terminal, so one long value (usually the route) can't push the other
+// columns off the edge.
+const compareCellWidth = 32
+
 // Compare writes the comparison table: one column per domain and one row
 // per fact. A fact whose check didn't succeed shows as "not checked".
 func Compare(w io.Writer, facts []summary.Facts) error {
 	ew := &errWriter{w: w}
 	ew.printf("%s\n\n", strings.ToUpper(explain.CompareTitle))
 
-	tw := tabwriter.NewWriter(ew, 0, 0, 2, ' ', 0)
+	// Rows go through tabwriter into a buffer first, so the padding after an
+	// empty last cell (on a line where only an earlier value wraps) can be
+	// trimmed once the columns are aligned.
+	var table strings.Builder
+	tw := tabwriter.NewWriter(&table, 0, 0, 2, ' ', 0)
 	cells := []string{""}
 	for _, f := range facts {
 		cells = append(cells, f.Domain)
 	}
 	writeRow(tw, cells)
 	for _, row := range compareRows {
-		cells := []string{row.label}
-		for _, f := range facts {
-			cells = append(cells, row.value(f))
+		values := make([][]string, len(facts))
+		lines := 1
+		for i, f := range facts {
+			values[i] = wrapCell(row.value(f), compareCellWidth)
+			lines = max(lines, len(values[i]))
 		}
-		writeRow(tw, cells)
+		// A wrapped value carries on in the same column on the next line,
+		// with the label only on the first.
+		for l := range lines {
+			cells := []string{""}
+			if l == 0 {
+				cells[0] = row.label
+			}
+			for _, v := range values {
+				cell := ""
+				if l < len(v) {
+					cell = v[l]
+				}
+				cells = append(cells, cell)
+			}
+			writeRow(tw, cells)
+		}
 	}
 	tw.Flush()
+	for _, line := range strings.SplitAfter(table.String(), "\n") {
+		if line != "" {
+			ew.printf("%s\n", strings.TrimRight(line, " \n"))
+		}
+	}
 	return ew.err
 }
 
-// writeRow writes cells as one tab-separated line. The last cell isn't
-// followed by a tab, so tabwriter doesn't pad it with trailing spaces.
+// wrapCell splits s into lines of at most width runes, breaking between
+// words. A single word longer than width gets a line to itself.
+func wrapCell(s string, width int) []string {
+	var lines []string
+	line := ""
+	for _, word := range strings.Fields(s) {
+		switch {
+		case line == "":
+			line = word
+		case len([]rune(line))+1+len([]rune(word)) > width:
+			lines = append(lines, line)
+			line = word
+		default:
+			line += " " + word
+		}
+	}
+	return append(lines, line)
+}
+
+// writeRow writes cells as one tab-separated line.
 func writeRow(w io.Writer, cells []string) {
 	io.WriteString(w, strings.Join(cells, "\t")+"\n")
 }
