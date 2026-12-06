@@ -20,7 +20,7 @@ I already know Go from my year in industry, and I didn't want to spend ages on p
 - **Registration**: registrar, dates, transfer locks, and whether contact details are public
 - **Route**: a traceroute, labelled with the networks it passes through
 
-Then it ends with a short summary of the overall setup.
+Then it ends with a short summary of the overall setup. Give it two or more domains and it lines them up side by side instead.
 
 ## What it looks like
 
@@ -115,9 +115,42 @@ You can pass a domain or a URL (`https://www.example.com/page` works too).
 | `--explain` | explain what each check is and what its result means |
 | `--json` | print machine-readable JSON instead of text |
 | `--out <dir>` | also save a full markdown report in that folder, e.g. `--out results` |
+| `--reports` | when comparing domains, also print each domain's report before the table |
 | `--timeout` | time limit for each check (default 15s; traceroute gets longer) |
 
 Results depend on where you run it from. Some networks give their own users a different view of their own domains (split-horizon DNS). On my university's network, for example, the university's website skips the CDN that everyone else goes through.
+
+### Comparing domains
+
+Pass more than one domain to compare them:
+
+```
+explain-domain example.com example.net
+```
+
+The checks run for each domain in turn, then you get a table of the key facts. Again, this one's made up:
+
+```
+COMPARISON
+
+               example.com                  example.net
+DNS RUN BY     example.com, example.net     Example DNS
+DNSSEC         not signed                   signed
+IPV6           yes                          not checked
+HOSTED BY      Example Org (own network)    not checked
+WWW            Cloudflare CDN, bare domain  alias for the bare domain
+               bypasses it
+ENDS UP AT     https://www.example.com/     https://example.net/
+HSTS           182 days                     none
+REGISTRAR      Example Registrar Ltd        not listed
+RENEWAL DUE    2027-01-31                   not listed
+TRANSFER LOCK  locked                       not locked
+CONTACTS       redacted                     not shown
+ROUTE          9 hops: private network →    not checked
+               AS64500 Example Transit
+```
+
+"Not checked" means that check didn't work for that domain, so it's not the same as "no". Add `--reports` to see each domain's full report before the table. `--json` and `--out` only work with one domain for now.
 
 ## Passive lookups only
 

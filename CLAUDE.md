@@ -97,9 +97,11 @@ constructor and does its own queries (e.g. PTR resolves the A record itself).
    go test ./...
    ```
 3. Summarise what changed and suggest a short, clear commit message.
-4. **Never run `git commit` or `git push`.** The owner reviews, stages and commits
+4. Feature work happens on its own branch (e.g. `compare-domains`), not on
+   `main`. The owner merges it when it's done.
+5. **Never run `git commit` or `git push`.** The owner reviews, stages and commits
    every change themselves. Keep each step small enough to be one commit.
-5. Write idiomatic Go and table-driven tests. Match the surrounding code.
+6. Write idiomatic Go and table-driven tests. Match the surrounding code.
 
 ## Later (agreed, after the basic tool works)
 

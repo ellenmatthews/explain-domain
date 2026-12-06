@@ -26,7 +26,12 @@ func TestRun(t *testing.T) {
 		{"flag before domain", []string{"--timeout=5s", "example.com"}, 0, "explain-domain: example.com", ""},
 		{"explain flag", []string{"example.com", "--explain"}, 0, "explain-domain: example.com", ""},
 		{"no domain", nil, 2, "", "no domain given"},
-		{"two domains", []string{"example.com", "example.org"}, 2, "", "extra arguments"},
+		{"two domains compare", []string{"example.com", "example.org"}, 0, "COMPARISON", ""},
+		{"flag between domains", []string{"example.com", "--timeout", "5s", "example.org"}, 0, "COMPARISON", ""},
+		{"same domain twice", []string{"example.com", "https://EXAMPLE.com/"}, 0, "explain-domain: example.com", ""},
+		{"compare with json", []string{"example.com", "example.org", "--json"}, 2, "", "aren't supported when comparing"},
+		{"compare with out", []string{"example.com", "example.org", "--out", "results"}, 2, "", "aren't supported when comparing"},
+		{"compare with invalid domain", []string{"example.com", "192.0.2.1"}, 2, "", "IP address"},
 		{"invalid domain", []string{"192.0.2.1"}, 2, "", "IP address"},
 		{"unknown flag", []string{"--nope", "example.com"}, 2, "", "flag provided but not defined"},
 		{"help", []string{"-h"}, 0, "", "Usage: explain-domain"},
@@ -47,6 +52,49 @@ func TestRun(t *testing.T) {
 				t.Errorf("stderr = %q, want it to contain %q", stderr.String(), tt.wantStderr)
 			}
 		})
+	}
+}
+
+func TestRunCompareReports(t *testing.T) {
+	tests := []struct {
+		name        string
+		args        []string
+		wantReports bool
+	}{
+		{"table only", []string{"example.com", "example.org"}, false},
+		{"reports then table", []string{"example.com", "example.org", "--reports"}, true},
+		{"explained reports then table", []string{"--reports", "--explain", "example.com", "example.org"}, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var stdout, stderr strings.Builder
+			if code := run(context.Background(), tt.args, &stdout, &stderr, noChecks); code != 0 {
+				t.Fatalf("exit code %d, stderr: %s", code, stderr.String())
+			}
+			out := stdout.String()
+			table := strings.Index(out, "COMPARISON")
+			if table < 0 {
+				t.Fatalf("no comparison table in:\n%s", out)
+			}
+			for _, d := range []string{"example.com", "example.org"} {
+				i := strings.Index(out, "explain-domain: "+d)
+				if got := i >= 0; got != tt.wantReports {
+					t.Errorf("report for %s printed = %v, want %v", d, got, tt.wantReports)
+				}
+				if i > table {
+					t.Errorf("report for %s comes after the table", d)
+				}
+			}
+		})
+	}
+}
+
+func TestRunReportsOneDomain(t *testing.T) {
+	var with, without, stderr strings.Builder
+	run(context.Background(), []string{"example.com", "--reports"}, &with, &stderr, noChecks)
+	run(context.Background(), []string{"example.com"}, &without, &stderr, noChecks)
+	if with.String() != without.String() {
+		t.Errorf("--reports changed single-domain output:\n%s\nwant:\n%s", with.String(), without.String())
 	}
 }
 

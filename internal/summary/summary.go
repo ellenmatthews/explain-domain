@@ -4,7 +4,6 @@
 package summary
 
 import (
-	"fmt"
 	"slices"
 	"strings"
 
@@ -17,81 +16,72 @@ import (
 
 // Build returns the summary findings for d.
 func Build(d target.Domain, results []check.Result) []check.Finding {
-	byID := map[string]check.Result{}
-	for _, r := range results {
-		byID[r.ID] = r
-	}
-	own, _ := publicsuffix.EffectiveTLDPlusOne(string(d))
+	return Sentences(Gather(d, results))
+}
 
+// Sentences turns one domain's facts into the summary's findings.
+func Sentences(f Facts) []check.Finding {
 	var fs []check.Finding
 	add := func(text string, c check.Concept) { fs = append(fs, check.Finding{Text: text, Concept: c}) }
 
-	// DNS
-	if ns, ok := data[check.NSData](byID, "ns"); ok {
-		var signed *bool
-		if ds, ok := data[check.DNSSECData](byID, "dnssec"); ok {
-			signed = &ds.Signed
-		}
-		add(explain.SummaryDNS(ns.Operators, signed), check.Availability)
+	if f.DNS != nil {
+		add(explain.SummaryDNS(f.DNS.Operators, f.Signed), check.Availability)
 	}
 
-	// Hosting of the bare domain, and how www is served
-	cname, haveCNAME := data[check.CNAMEData](byID, "cname")
-	if ip, ok := data[check.IPWhoisData](byID, "ipwhois"); ok && ip.Holder != "" {
-		bare := own
-		if haveCNAME {
-			bare = cname.Bare.Name
+	if f.Hosting != nil {
+		bare, _ := publicsuffix.EffectiveTLDPlusOne(f.Domain)
+		if f.WWW != nil {
+			bare = f.WWW.Bare
 		}
-		if reverseInDomain(byID, own) {
-			add(explain.SummaryOwnNetwork(bare, ip.Holder, ip.Range), "")
+		if f.Hosting.OwnNetwork {
+			add(explain.SummaryOwnNetwork(bare, f.Hosting.Holder, f.Hosting.Block), "")
 		} else {
-			add(explain.SummaryHostedBy(bare, ip.Holder), "")
+			add(explain.SummaryHostedBy(bare, f.Hosting.Holder), "")
 		}
 	}
-	if haveCNAME && cname.Bare.Exists && cname.WWW.Exists {
-		b, w := cname.Bare, cname.WWW
-		switch {
-		case w.Role == "CDN":
-			add(explain.SummaryWWWCDN(w.Name, w.Provider), check.Availability)
-			if b.Role != "CDN" && !bareBehindCDN(byID) {
-				add(explain.SummaryOriginExposed(b.Name, w.Name, w.Provider), check.Recon)
+	if w := f.WWW; w != nil {
+		switch w.Setup {
+		case WWWOnCDN:
+			add(explain.SummaryWWWCDN(w.WWW, w.Provider), check.Availability)
+			if w.OriginExposed {
+				add(explain.SummaryOriginExposed(w.Bare, w.WWW, w.Provider), check.Recon)
 			}
-		case len(w.Chain) > 0 && w.Chain[len(w.Chain)-1] == b.Name:
-			add(explain.SummaryWWWAlias(w.Name, b.Name), "")
-		case !cname.Different:
-			add(explain.SummaryWWWSame(w.Name, b.Name), "")
+		case WWWAlias:
+			add(explain.SummaryWWWAlias(w.WWW, w.Bare), "")
+		case WWWSame:
+			add(explain.SummaryWWWSame(w.WWW, w.Bare), "")
 		}
 	}
 
-	// HTTPS
-	if h, ok := data[check.HTTPData](byID, "http"); ok {
-		if final, ok := finalHop(h); ok {
-			add(explain.SummaryHTTPS(final.URL, hstsDays(final)), check.Confidentiality)
+	if f.HTTPS != nil {
+		add(explain.SummaryHTTPS(f.HTTPS.FinalURL, f.HTTPS.HSTSDays), check.Confidentiality)
+	}
+
+	if r := f.Registration; r != nil {
+		add(explain.SummaryRegistration(r.Registrar, r.Expires, r.Locked, string(r.Contacts)), "")
+	}
+
+	var visible []string
+	if len(f.Banners) > 0 {
+		visible = append(visible, explain.VisibleBanners(f.Banners))
+	}
+	if r := f.Registration; r != nil {
+		switch r.Contacts {
+		case check.ContactsPublic:
+			visible = append(visible, explain.VisibleContacts)
+		case check.ContactsOrg:
+			visible = append(visible, explain.VisibleOrgContacts)
 		}
 	}
-
-	// Registration
-	if w, ok := data[check.DomainWhoisData](byID, "domainwhois"); ok {
-		locked := slices.ContainsFunc(w.Statuses, func(s string) bool {
-			return strings.HasSuffix(strings.ToLower(s), "transferprohibited")
-		})
-		add(explain.SummaryRegistration(w.Registrar, w.Expires, locked, string(w.Contacts)), "")
+	if f.Route != nil && f.Route.RouterNames {
+		visible = append(visible, explain.VisibleRouterNames)
 	}
-
-	// What anyone can see
-	if visible := visibleItems(byID); len(visible) > 0 {
+	if len(visible) > 0 {
 		add(explain.SummaryVisible(visible), check.Recon)
 	}
 
-	// What couldn't be checked
-	var missing []string
-	for _, r := range results {
-		if r.Status != check.StatusOK {
-			missing = append(missing, fmt.Sprintf("%s (%s)", r.Title, r.Status))
-		}
-	}
-	if len(missing) > 0 {
-		add(explain.SummaryNotChecked(missing), "")
+	if len(f.NotChecked) > 0 {
+		add(explain.SummaryNotChecked(f.NotChecked), "")
 	}
 	return fs
 }
@@ -159,43 +149,4 @@ func hstsDays(h check.HTTPHop) int {
 		}
 	}
 	return 0
-}
-
-func visibleItems(byID map[string]check.Result) []string {
-	var items []string
-	if h, ok := data[check.HTTPData](byID, "http"); ok {
-		var banners []string
-		for _, ch := range h.Chains {
-			for _, hop := range ch.Hops {
-				if slices.ContainsFunc(hop.Providers, func(p string) bool { return strings.HasSuffix(p, "(CDN)") }) {
-					continue
-				}
-				for _, f := range hop.Headers {
-					if f.Label == "server" && !slices.Contains(banners, f.Value) {
-						banners = append(banners, f.Value)
-					}
-				}
-			}
-		}
-		if len(banners) > 0 {
-			items = append(items, explain.VisibleBanners(banners))
-		}
-	}
-	if w, ok := data[check.DomainWhoisData](byID, "domainwhois"); ok {
-		switch w.Contacts {
-		case check.ContactsPublic:
-			items = append(items, explain.VisibleContacts)
-		case check.ContactsOrg:
-			items = append(items, explain.VisibleOrgContacts)
-		}
-	}
-	if tr, ok := data[check.TraceData](byID, "traceroute"); ok {
-		for _, hop := range tr.Hops {
-			if len(hop.Responders) > 0 && hop.Responders[0].Name != "" && hop.Operator != "private network" {
-				items = append(items, explain.VisibleRouterNames)
-				break
-			}
-		}
-	}
-	return items
 }

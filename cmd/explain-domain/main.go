@@ -12,6 +12,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime/debug"
+	"slices"
 	"time"
 
 	"github.com/ellenmatthews/explain-domain/internal/check"
@@ -22,16 +23,23 @@ import (
 	"github.com/ellenmatthews/explain-domain/internal/target"
 )
 
-const usage = `Usage: explain-domain [flags] <domain>
+const usage = `Usage: explain-domain [flags] <domain> [<domain>...]
 
 Runs passive, public lookups (DNS, WHOIS, HTTP, traceroute) against a domain
 and explains what each result means.
+
+Give two or more domains to compare them: the checks run for each domain in
+turn, then a table lines up the key facts side by side. Add --reports to
+print each domain's report before the table. --json and --out work with one
+domain only for now.
 
 Examples:
   explain-domain example.com
   explain-domain example.com --explain
   explain-domain example.com --json
   explain-domain example.com --out results
+  explain-domain example.com example.net
+  explain-domain example.com example.net --reports --explain
 
 Flags:
 `
@@ -92,6 +100,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, newChecks
 	explainFlag := fs.Bool("explain", false, "explain what each check is and what its result means")
 	jsonFlag := fs.Bool("json", false, "print machine-readable JSON instead of text")
 	outDir := fs.String("out", "", "also save a markdown report in this `directory`")
+	reportsFlag := fs.Bool("reports", false, "when comparing, also print each domain's report before the table")
 	versionFlag := fs.Bool("version", false, "print the version and exit")
 
 	// --version works on its own, without a domain.
@@ -99,7 +108,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, newChecks
 		fmt.Fprintf(stdout, "explain-domain %s\n", buildVersion())
 		return 0
 	}
-	input, err := parseArgs(fs, args)
+	inputs, err := parseArgs(fs, args)
 	if err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
@@ -112,9 +121,19 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, newChecks
 		return 0
 	}
 
-	d, err := target.Normalise(input)
-	if err != nil {
-		fmt.Fprintf(stderr, "explain-domain: %v\n", err)
+	var domains []target.Domain
+	for _, in := range inputs {
+		d, err := target.Normalise(in)
+		if err != nil {
+			fmt.Fprintf(stderr, "explain-domain: %v\n", err)
+			return 2
+		}
+		if !slices.Contains(domains, d) {
+			domains = append(domains, d)
+		}
+	}
+	if len(domains) > 1 && (*jsonFlag || *outDir != "") {
+		fmt.Fprintln(stderr, "explain-domain: --json and --out aren't supported when comparing domains yet")
 		return 2
 	}
 
@@ -123,19 +142,21 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, newChecks
 		fmt.Fprintf(stderr, "explain-domain: %v\n", err)
 		return 1
 	}
+	if len(domains) > 1 {
+		return compare(ctx, domains, checks, *timeout, *reportsFlag, *explainFlag, stdout, stderr)
+	}
+
+	d := domains[0]
 	results := check.RunAll(ctx, checks, d, *timeout)
 
 	sum := summary.Build(d, results)
 	now := time.Now()
 
 	var werr error
-	switch {
-	case *jsonFlag:
+	if *jsonFlag {
 		werr = report.JSON(stdout, d, results, sum, now)
-	case *explainFlag:
-		werr = report.Text(stdout, d, results, sum)
-	default:
-		werr = report.Compact(stdout, d, results, sum)
+	} else {
+		werr = writeReport(stdout, d, results, sum, *explainFlag)
 	}
 	if werr != nil {
 		fmt.Fprintf(stderr, "explain-domain: writing output: %v\n", werr)
@@ -149,6 +170,42 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, newChecks
 			return 1
 		}
 		fmt.Fprintf(stderr, "explain-domain: saved report to %s\n", path)
+	}
+	return 0
+}
+
+// writeReport writes one domain's terminal report: the full version with
+// --explain, otherwise the compact one.
+func writeReport(w io.Writer, d target.Domain, results []check.Result, sum []check.Finding, explain bool) error {
+	if explain {
+		return report.Text(w, d, results, sum)
+	}
+	return report.Compact(w, d, results, sum)
+}
+
+// compare runs the checks for each domain in turn and prints the comparison
+// table. With reports, each domain's report is printed as soon as its checks
+// finish, then the table comes last.
+func compare(ctx context.Context, domains []target.Domain, checks []check.Check, timeout time.Duration, reports, explain bool, stdout, stderr io.Writer) int {
+	facts := make([]summary.Facts, 0, len(domains))
+	for _, d := range domains {
+		results := check.RunAll(ctx, checks, d, timeout)
+		f := summary.Gather(d, results)
+		facts = append(facts, f)
+		if reports {
+			err := writeReport(stdout, d, results, summary.Sentences(f), explain)
+			if err == nil {
+				_, err = fmt.Fprintln(stdout)
+			}
+			if err != nil {
+				fmt.Fprintf(stderr, "explain-domain: writing output: %v\n", err)
+				return 1
+			}
+		}
+	}
+	if err := report.Compare(stdout, facts); err != nil {
+		fmt.Fprintf(stderr, "explain-domain: writing output: %v\n", err)
+		return 1
 	}
 	return 0
 }
@@ -171,22 +228,22 @@ func saveMarkdown(dir string, d target.Domain, results []check.Result, sum []che
 	return path, f.Close()
 }
 
-// parseArgs parses flags and the single domain argument.
-// Flags may come before or after the domain ("explain-domain example.com --timeout 5s"), which the standard flag package doesn't allow on its own.
-func parseArgs(fs *flag.FlagSet, args []string) (string, error) {
+// parseArgs parses flags and one or more domain arguments.
+// Flags may come before, between or after the domains ("explain-domain example.com --timeout 5s"), which the standard flag package doesn't allow on its own.
+func parseArgs(fs *flag.FlagSet, args []string) ([]string, error) {
 	if err := fs.Parse(args); err != nil {
-		return "", err
+		return nil, err
 	}
-	if fs.NArg() == 0 {
+	var inputs []string
+	for fs.NArg() > 0 {
+		inputs = append(inputs, fs.Arg(0))
+		if err := fs.Parse(fs.Args()[1:]); err != nil {
+			return nil, err
+		}
+	}
+	if len(inputs) == 0 {
 		fs.Usage()
-		return "", errors.New("no domain given")
+		return nil, errors.New("no domain given")
 	}
-	input := fs.Arg(0)
-	if err := fs.Parse(fs.Args()[1:]); err != nil {
-		return "", err
-	}
-	if fs.NArg() > 0 {
-		return "", fmt.Errorf("expected one domain, got extra arguments: %v", fs.Args())
-	}
-	return input, nil
+	return inputs, nil
 }
