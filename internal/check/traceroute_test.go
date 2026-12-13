@@ -51,6 +51,14 @@ const (
 `
 )
 
+// newUnixTraceroute is the route check set to run traceroute whatever system
+// the tests run on, since NewTraceroute picks the command for the real one.
+func newUnixTraceroute(cmd lookup.Commander) *Traceroute {
+	c := NewTraceroute(cmd, providers.Default())
+	c.goos = "linux"
+	return c
+}
+
 func TestParseTraceroute(t *testing.T) {
 	mac := parseTraceroute(macRoute + "\n" + macHeader)
 	linux := parseTraceroute(linuxRoute)
@@ -143,7 +151,7 @@ func TestTraceroute(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			c := NewTraceroute(tt.cmd, providers.Default())
+			c := newUnixTraceroute(tt.cmd)
 			c.runLimit = 20 * time.Millisecond
 			r := c.Run(context.Background(), "example.com")
 
@@ -177,7 +185,7 @@ func TestTraceroute(t *testing.T) {
 }
 
 func TestTracerouteBrief(t *testing.T) {
-	r := NewTraceroute(&stubCommander{stdout: macRoute, stderr: macHeader}, providers.Default()).Run(context.Background(), "example.com")
+	r := newUnixTraceroute(&stubCommander{stdout: macRoute, stderr: macHeader}).Run(context.Background(), "example.com")
 	want := "5 hops: private network → example-isp.net → Jisc → example.com (reached)"
 	if len(r.Brief) != 1 || r.Brief[0] != want {
 		t.Errorf("brief = %q, want [%q]", r.Brief, want)
