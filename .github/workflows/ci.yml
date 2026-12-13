@@ -49,6 +49,13 @@ jobs:
       - name: Test
         run: go test ./...
 
+      # The tests use stubs, so this is the only place the real tracert and the
+      # Windows resolver lookup run. It makes live network calls, so it can't
+      # fail the build; read its output in the log.
+      - name: Smoke test (real network)
+        continue-on-error: true
+        run: go run ./cmd/explain-domain example.com
+
   # Builds the release binaries without publishing anything, so a broken
   # .goreleaser.yaml shows up here before a v* tag is pushed.
   release-check:
