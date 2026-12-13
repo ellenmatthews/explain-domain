@@ -203,3 +203,76 @@ func TestTracerouteAsksForLongerTimeout(t *testing.T) {
 		t.Errorf("traceroute should ask for more time than its command limit (%s)", traceRunLimit)
 	}
 }
+
+// Made-up tracert output in Windows' style: bracketed addresses, "<1 ms",
+// one router per hop and "Request timed out." for silent hops.
+const windowsRoute = `
+Tracing route to example.com [192.0.2.10]
+over a maximum of 20 hops:
+
+  1    <1 ms    <1 ms    <1 ms  router.home [192.168.1.1]
+  2     *        *        *     Request timed out.
+  3     8 ms     9 ms     8 ms  203.0.113.7
+  4    12 ms     *       13 ms  ae1.leeds-rbr1.ja.net [203.0.113.1]
+  5    14 ms    14 ms    15 ms  edge.example.com [192.0.2.10]
+
+Trace complete.
+`
+
+func TestParseTracert(t *testing.T) {
+	got := parseTraceroute(windowsRoute)
+	if got.Address != "192.0.2.10" {
+		t.Errorf("address = %q, want 192.0.2.10 from the header", got.Address)
+	}
+	if len(got.Hops) != 5 {
+		t.Fatalf("got %d hops, want 5", len(got.Hops))
+	}
+	tests := []struct {
+		name string
+		got  TraceHop
+		want string
+	}{
+		{"named hop, under 1 ms", got.Hops[0], "[{router.home 192.168.1.1}] 1"},
+		{"timed out", got.Hops[1], "[] 0"},
+		{"bare address", got.Hops[2], "[{ 203.0.113.7}] 8"},
+		{"one probe lost", got.Hops[3], "[{ae1.leeds-rbr1.ja.net 203.0.113.1}] 12"},
+	}
+	for _, tt := range tests {
+		if g := fmt.Sprintf("%v %v", tt.got.Responders, tt.got.RTT); g != tt.want {
+			t.Errorf("%s: got %s, want %s", tt.name, g, tt.want)
+		}
+	}
+}
+
+func TestTracerouteCommand(t *testing.T) {
+	tests := []struct {
+		goos     string
+		wantName string
+		wantArgs string
+	}{
+		{"windows", "tracert", "-h 20 -w 1000 example.com"},
+		{"linux", "traceroute", "-m 20 -q 2 -w 1 example.com"},
+		{"darwin", "traceroute", "-m 20 -q 2 -w 1 example.com"},
+	}
+	for _, tt := range tests {
+		name, args := traceCommand(tt.goos, "example.com")
+		if name != tt.wantName || strings.Join(args, " ") != tt.wantArgs {
+			t.Errorf("%s: got %s %v, want %s %s", tt.goos, name, args, tt.wantName, tt.wantArgs)
+		}
+	}
+}
+
+func TestTracerouteRunsTracertOnWindows(t *testing.T) {
+	cmd := &stubCommander{stdout: windowsRoute}
+	c := &Traceroute{cmd: cmd, providers: providers.Default(), runLimit: time.Second, goos: "windows"}
+	r := c.Run(context.Background(), "example.com")
+	if r.Status != StatusOK {
+		t.Fatalf("status = %v (%s), want ok", r.Status, r.Err)
+	}
+	if cmd.gotArgs[0] != "tracert" {
+		t.Errorf("ran %q, want tracert", cmd.gotArgs[0])
+	}
+	if len(r.Commands) != 1 || !strings.HasPrefix(r.Commands[0], "tracert ") {
+		t.Errorf("commands = %v, want one starting with tracert", r.Commands)
+	}
+}

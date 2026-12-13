@@ -32,10 +32,27 @@ jobs:
       - name: Test
         run: go test -race ./...
 
+  # The code has Windows-specific parts (the DNS resolver lookup and tracert
+  # output), so run the tests there too. -race is left to the Linux job.
+  test-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Test
+        run: go test ./...
+
   # Builds the release binaries without publishing anything, so a broken
   # .goreleaser.yaml shows up here before a v* tag is pushed.
   release-check:
-    needs: test
+    needs: [test, test-windows]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
