@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/netip"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -34,11 +35,12 @@ type Traceroute struct {
 	cmd       lookup.Commander
 	providers *providers.Set
 	runLimit  time.Duration
+	goos      string // which system's command and flags to use; runtime.GOOS unless a test says otherwise
 }
 
 // NewTraceroute returns the route check.
 func NewTraceroute(cmd lookup.Commander, p *providers.Set) *Traceroute {
-	return &Traceroute{cmd: cmd, providers: p, runLimit: traceRunLimit}
+	return &Traceroute{cmd: cmd, providers: p, runLimit: traceRunLimit, goos: runtime.GOOS}
 }
 
 // ID implements Check.
@@ -71,12 +73,12 @@ type TraceResponder struct {
 
 // Run implements Check.
 func (c *Traceroute) Run(ctx context.Context, d target.Domain) Result {
-	args := []string{"-m", strconv.Itoa(traceMaxHops), "-q", strconv.Itoa(traceProbes), "-w", strconv.Itoa(traceWait), string(d)}
-	r := Result{Commands: []string{"traceroute " + strings.Join(args, " ")}}
+	name, args := traceCommand(c.goos, d)
+	r := Result{Commands: []string{name + " " + strings.Join(args, " ")}}
 
 	runCtx, cancel := context.WithTimeout(ctx, c.runLimit)
 	defer cancel()
-	stdout, stderr, err := c.cmd.Run(runCtx, "traceroute", args...)
+	stdout, stderr, err := c.cmd.Run(runCtx, name, args...)
 	switch {
 	case errors.Is(err, lookup.ErrNotInstalled):
 		r.Status, r.Err = StatusUnavailable, explain.TraceNotInstalled
@@ -112,6 +114,16 @@ func (c *Traceroute) Run(ctx context.Context, d target.Domain) Result {
 	r.Findings = traceFindings(data, runCtx.Err() != nil)
 	r.Brief = []string{traceBrief(data)}
 	return r
+}
+
+// traceCommand returns the route command for a system. Windows has tracert,
+// which takes its hop limit and timeout in different flags (the timeout is in
+// milliseconds) and always sends three probes per hop.
+func traceCommand(goos string, d target.Domain) (string, []string) {
+	if goos == "windows" {
+		return "tracert", []string{"-h", strconv.Itoa(traceMaxHops), "-w", strconv.Itoa(traceWait * 1000), string(d)}
+	}
+	return "traceroute", []string{"-m", strconv.Itoa(traceMaxHops), "-q", strconv.Itoa(traceProbes), "-w", strconv.Itoa(traceWait), string(d)}
 }
 
 func (c *Traceroute) operator(h TraceHop) string {
@@ -196,19 +208,30 @@ func describeHop(h TraceHop) string {
 }
 
 var (
-	traceHeader = regexp.MustCompile(`traceroute6? to \S+ \(([0-9A-Fa-f:.]+)\)`)
+	// Windows' tracert writes "Tracing route to example.com [192.0.2.10]" and
+	// puts addresses in square brackets rather than parentheses.
+	traceHeader = regexp.MustCompile(`(?:traceroute6? to \S+ \(|Tracing route to \S+ \[)([0-9A-Fa-f:.]+)[)\]]`)
 	traceHop    = regexp.MustCompile(`^\s*(\d+)\s+(.*)$`)
-	traceNamed  = regexp.MustCompile(`(\S+)\s+\(([0-9A-Fa-f:.]+)\)`)
-	traceRTT    = regexp.MustCompile(`([\d.]+)\s*ms`)
+	traceNamed  = regexp.MustCompile(`(\S+)\s+[(\[]([0-9A-Fa-f:.]+)[)\]]`)
+	traceRTT    = regexp.MustCompile(`([\d.]+)\s*ms`) // tracert's "<1 ms" reads as 1 ms
 )
 
-// parseTraceroute reads macOS and Linux traceroute output, such as:
+// parseTraceroute reads macOS, Linux and Windows (tracert) output. The first
+// three lines below are macOS and Linux style, and a Windows example follows:
 //
 //	traceroute to example.com (192.0.2.10), 20 hops max, 40 byte packets
 //	 1  router.example.net (198.51.100.1)  1.234 ms  1.100 ms
 //	 2  * *
 //	 3  203.0.113.7  5.1 ms *
 //	 4  a.example.net (203.0.113.8)  6.0 ms b.example.net (203.0.113.9)  6.2 ms
+//
+// Windows:
+//
+//	Tracing route to example.com [192.0.2.10]
+//	over a maximum of 20 hops:
+//	  1    <1 ms    <1 ms    <1 ms  router.example.net [198.51.100.1]
+//	  2     *        *        *     Request timed out.
+//	  3     5 ms     6 ms     5 ms  203.0.113.7
 func parseTraceroute(out string) TraceData {
 	var data TraceData
 	for _, line := range strings.Split(out, "\n") {

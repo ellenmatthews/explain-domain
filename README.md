@@ -99,14 +99,14 @@ Meanings are written as observations, not verdicts. Passive lookups can show how
 
 ## Usage
 
-Needs Go 1.25 or later, and `traceroute` for the route check. It's built into macOS; on Debian or Ubuntu, `sudo apt install traceroute`. Without it, the other checks still run.
+Needs Go 1.25 or later, and a traceroute command for the route check. It's built into macOS and Windows (where the tool uses `tracert`); on Debian or Ubuntu, `sudo apt install traceroute`. Without it, the other checks still run.
 
 ```
 go install github.com/ellenmatthews/explain-domain/cmd/explain-domain@latest
 explain-domain example.com
 ```
 
-Or download a prebuilt binary for macOS or Linux from the [releases page](https://github.com/ellenmatthews/explain-domain/releases).
+Or download a prebuilt binary for macOS, Linux or Windows from the [releases page](https://github.com/ellenmatthews/explain-domain/releases).
 
 You can pass a domain or a URL (`https://www.example.com/page` works too).
 
@@ -154,7 +154,7 @@ ROUTE          9 hops: private network →    not checked
 
 ## Passive lookups only
 
-It only makes normal, public requests: DNS queries, WHOIS lookups, HEAD requests to the website's home page and wherever it redirects to, and a traceroute using your system's `traceroute` command. No port scanning, subdomain guessing or vulnerability probing.
+It only makes normal, public requests: DNS queries, WHOIS lookups, HEAD requests to the website's home page and wherever it redirects to, and a traceroute using your system's `traceroute` (`tracert` on Windows) command. No port scanning, subdomain guessing or vulnerability probing.
 
 WHOIS records often include people's names and phone numbers. The tool only reads the few fields it needs, and reports whether contact details are public or redacted without ever showing or storing them. When it looks up who holds an IP address in Europe, Asia-Pacific or Africa, it doesn't even ask for them.
 
